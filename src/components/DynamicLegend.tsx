@@ -41,7 +41,15 @@ function RampBlock({
 }) {
   const domain = METRIC_DOMAINS[metric];
   const gradient = `linear-gradient(to right, ${domain.ramp.join(', ')})`;
+  const isPillar = metric === 'PILLAR1_ENV_EXPOSURE' || metric === 'PILLAR2_SOCIO_VULNERABILITY';
   const mid = (domain.min + domain.max) / 2;
+  const numLocale = lang === 'fr' ? 'fr-CA' : 'en-CA';
+
+  const formatPillarTick = (v: number, decimals: number) =>
+    v.toLocaleString(numLocale, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
 
   return (
     <div>
@@ -52,11 +60,26 @@ function RampBlock({
         className="mt-2 h-2.5 w-full rounded-sm border border-black/5 dark:border-white/10"
         style={{ background: gradient }}
       />
-      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
-        <span>{formatMetricValue(metric, domain.min, lang, scaleMax === 1 && domain.max === 100 ? 100 : 100)}</span>
-        <span>{formatMetricValue(metric, mid, lang, 100)}</span>
-        <span>{formatMetricValue(metric, domain.max, lang, 100)}</span>
-      </div>
+      {isPillar ? (
+        <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+          <span>{formatPillarTick(0, 1)}</span>
+          <span>{formatPillarTick(0.25, 2)}</span>
+          <span>{formatPillarTick(0.5, 2)}</span>
+          <span>{formatPillarTick(0.75, 2)}</span>
+          <span>{formatPillarTick(1, 1)}</span>
+        </div>
+      ) : (
+        <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400 tabular-nums">
+          <span>{formatMetricValue(metric, domain.min, lang, scaleMax === 1 && domain.max === 100 ? 100 : 100)}</span>
+          <span>{formatMetricValue(metric, mid, lang, 100)}</span>
+          <span>{formatMetricValue(metric, domain.max, lang, 100)}</span>
+        </div>
+      )}
+      {metric === 'TEMP_SURF_DEV_MEAN' && (
+        <p className="mt-1.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+          {t.heatScaleNote}
+        </p>
+      )}
     </div>
   );
 }
@@ -75,11 +98,14 @@ export function DynamicLegend({
   const nanHex = theme === 'dark' ? NAN_HEX_DARK : NAN_HEX_LIGHT;
   const isCustomWeights = weights.pillar1 !== 50 || weights.pillar2 !== 50;
   const usesWeights = !splitView && activeLayer === 'CLIMATE_VULNERABILITY_INDEX';
+  const showingHeatLayer = splitView
+    ? splitLeftMetric === 'TEMP_SURF_DEV_MEAN'
+    : activeLayer === 'TEMP_SURF_DEV_MEAN';
 
   return (
     <div
       aria-label={t.legendTitle}
-      className="absolute bottom-7 right-3.5 z-20 w-[248px] max-w-[calc(100vw-28px)] rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md shadow-lg px-3.5 py-3"
+      className="absolute bottom-7 right-3.5 z-20 w-[264px] max-w-[calc(100vw-28px)] rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md shadow-lg px-3.5 py-3"
     >
       {splitView ? (
         <div className="space-y-3">
@@ -130,14 +156,21 @@ export function DynamicLegend({
       )}
 
       {/* Mandatory neutral gray NaN swatch on every legend */}
-      <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-        <span
-          className="h-3 w-3 rounded-[3px] shrink-0 border border-slate-300 dark:border-slate-600"
-          style={{ backgroundColor: nanHex }}
-        />
-        <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
-          {t.legendNanLabel}
-        </span>
+      <div className="mt-2.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1">
+        <div className="flex items-center gap-2">
+          <span
+            className="h-3 w-3 rounded-[3px] shrink-0 border border-slate-300 dark:border-slate-600"
+            style={{ backgroundColor: nanHex }}
+          />
+          <span className="text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
+            {t.legendNanLabel}
+          </span>
+        </div>
+        {showingHeatLayer && (
+          <p className="pl-5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+            {t.heatMissingNote}
+          </p>
+        )}
       </div>
     </div>
   );

@@ -23,7 +23,7 @@ import type {
   ThemeMode,
   WeightConfig,
 } from '../types/climate';
-import type { Translations } from '../i18n/translations';
+import { translateRiskCategory, type Translations } from '../i18n/translations';
 import {
   ALL_RAW_METRICS,
   computeEffectiveScores,
@@ -50,7 +50,7 @@ const SHORT_AXIS_LABELS: Record<Language, Record<MetricKey, string>> = {
     CLIMATE_VULNERABILITY_INDEX: 'Vulnerability',
     PILLAR1_ENV_EXPOSURE: 'Env. Pillar',
     PILLAR2_SOCIO_VULNERABILITY: 'Socio Pillar',
-    TEMP_SURF_DEV_MEAN: 'Heat',
+    TEMP_SURF_DEV_MEAN: 'Heat (1–9)',
     IMPERMEABLE_PCT: 'Impervious',
     CANOPEE_DEFICIT_PCT: 'Canopy Def.',
     SENIORS_PCT: 'Seniors',
@@ -64,7 +64,7 @@ const SHORT_AXIS_LABELS: Record<Language, Record<MetricKey, string>> = {
     CLIMATE_VULNERABILITY_INDEX: 'Vulnérab.',
     PILLAR1_ENV_EXPOSURE: 'Pilier Env.',
     PILLAR2_SOCIO_VULNERABILITY: 'Pilier Socio.',
-    TEMP_SURF_DEV_MEAN: 'Chaleur',
+    TEMP_SURF_DEV_MEAN: 'Chaleur (1–9)',
     IMPERMEABLE_PCT: 'Imperm.',
     CANOPEE_DEFICIT_PCT: 'Canopée',
     SENIORS_PCT: 'Aînés',
@@ -88,6 +88,27 @@ export function DaInspectorDrawer({
   chartMode,
   onChangeChartMode,
 }: DaInspectorDrawerProps) {
+
+  const pillarChartData = useMemo(() => {
+    if (!feature) return [];
+    const p = feature.properties;
+    const keys: MetricKey[] = ['PILLAR1_ENV_EXPOSURE', 'PILLAR2_SOCIO_VULNERABILITY'];
+    return keys
+      .map((key) => {
+        const daRaw = p[key];
+        const medRaw = summary.medians[key] ?? null;
+        return {
+          metricKey: key,
+          name: SHORT_AXIS_LABELS[lang][key],
+          fullLabel: t.layers[key].shortLabel,
+          daVal: daRaw !== null && Number.isFinite(daRaw) ? Number(daRaw.toFixed(2)) : null,
+          medianVal: medRaw !== null && Number.isFinite(medRaw) ? Number(medRaw.toFixed(2)) : null,
+          daFormatted: formatMetricValue(key, daRaw, lang, scaleMax),
+          medianFormatted: formatMetricValue(key, medRaw, lang, scaleMax),
+        };
+      })
+      .filter((row) => row.daVal !== null);
+  }, [feature, summary, lang, t, scaleMax]);
 
   const chartData = useMemo(() => {
     if (!feature) return [];
@@ -115,9 +136,7 @@ export function DaInspectorDrawer({
   const numLocale = lang === 'fr' ? 'fr-CA' : 'en-CA';
 
   const validRawMetrics = ALL_RAW_METRICS.filter((k) => props[k] !== null && Number.isFinite(props[k]));
-  const riskLabel = props.RISK_CATEGORY
-    ? t.riskCategories[props.RISK_CATEGORY] ?? props.RISK_CATEGORY
-    : t.inspectorNoData;
+  const riskLabel = translateRiskCategory(props.RISK_CATEGORY, lang);
 
   const axisColor = theme === 'dark' ? '#94a3b8' : '#475569';
   const gridColor = theme === 'dark' ? '#1e293b' : '#e2e8f0';
@@ -185,9 +204,9 @@ export function DaInspectorDrawer({
 
         {/* Composite Vulnerability Index & Pillars */}
         <div className="space-y-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-xs text-slate-500 dark:text-slate-400">{t.inspectorRiskCategory}</span>
-            <span className={`text-xs font-semibold ${getRiskToneClass()}`}>{riskLabel}</span>
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-xs text-slate-500 dark:text-slate-400 shrink-0">{t.inspectorRiskCategory}</span>
+            <span className={`text-xs font-semibold text-right leading-snug ${getRiskToneClass()}`}>{riskLabel}</span>
           </div>
 
           <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-3.5">
@@ -239,6 +258,93 @@ export function DaInspectorDrawer({
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {t.inspectorNanBody}
             </p>
+          </div>
+        )}
+
+        {/* Pillar 1 & Pillar 2 Direct 0-1 Scale Comparison Chart */}
+        {pillarChartData.length > 0 && (
+          <div className="space-y-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+              {lang === 'fr'
+                ? 'Piliers vs médiane du Grand Montréal (échelle 0,0–1,0)'
+                : 'Pillars vs. Greater Montreal Median (0.0–1.0 Scale)'}
+            </h3>
+            <div className="h-[110px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={pillarChartData}
+                  layout="vertical"
+                  margin={{ top: 2, right: 12, left: 6, bottom: 2 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
+                  <XAxis
+                    type="number"
+                    domain={[0, 1]}
+                    ticks={[0, 0.25, 0.5, 0.75, 1]}
+                    tickFormatter={(v: number) =>
+                      v.toLocaleString(numLocale, {
+                        minimumFractionDigits: v === 0 || v === 1 ? 1 : 2,
+                        maximumFractionDigits: 2,
+                      })
+                    }
+                    tick={{ fill: axisColor, fontSize: 10 }}
+                    axisLine={{ stroke: gridColor }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={76}
+                    tick={{ fill: axisColor, fontSize: 10 }}
+                    axisLine={{ stroke: gridColor }}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || payload.length === 0) return null;
+                      const row = payload[0].payload as (typeof pillarChartData)[number];
+                      return (
+                        <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 shadow-lg text-xs">
+                          <div className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
+                            {row.fullLabel}
+                          </div>
+                          <div className="flex items-center justify-between gap-4 font-mono tabular-nums">
+                            <span className="text-teal-700 dark:text-teal-400">
+                              {t.inspectorChartDaSeries}:
+                            </span>
+                            <span className="font-semibold text-slate-900 dark:text-white">
+                              {row.daFormatted}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-4 font-mono tabular-nums mt-0.5">
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {t.inspectorChartMedianSeries}:
+                            </span>
+                            <span className="text-slate-700 dark:text-slate-300">
+                              {row.medianFormatted}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Bar
+                    dataKey="daVal"
+                    name={t.inspectorChartDaSeries}
+                    fill={daColor}
+                    radius={[0, 3, 3, 0]}
+                    barSize={10}
+                  />
+                  <Bar
+                    dataKey="medianVal"
+                    name={t.inspectorChartMedianSeries}
+                    fill={medianColor}
+                    radius={[0, 3, 3, 0]}
+                    barSize={10}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         )}
 
@@ -304,7 +410,7 @@ export function DaInspectorDrawer({
                         if (!active || !payload || payload.length === 0) return null;
                         const row = payload[0].payload as (typeof chartData)[number];
                         return (
-                          <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 shadow-lg text-xs">
+                          <div className="max-w-[250px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] px-3 py-2 shadow-lg text-xs">
                             <div className="font-semibold text-slate-900 dark:text-slate-100 mb-1">
                               {row.fullLabel}
                             </div>
@@ -324,6 +430,11 @@ export function DaInspectorDrawer({
                                 {row.medianFormatted}
                               </span>
                             </div>
+                            {row.metricKey === 'TEMP_SURF_DEV_MEAN' && (
+                              <p className="mt-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-800 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                                {row.daNorm === null ? t.heatMissingNote : t.heatScaleNote}
+                              </p>
+                            )}
                           </div>
                         );
                       }}
@@ -407,22 +518,29 @@ export function DaInspectorDrawer({
               const val = props[key];
               const med = summary.medians[key] ?? null;
               const isMissing = val === null || !Number.isFinite(val);
+              const isHeat = key === 'TEMP_SURF_DEV_MEAN';
               return (
-                <div
-                  key={key}
-                  className={`py-2 grid grid-cols-[1fr_auto_auto] gap-3 items-center ${
-                    isMissing ? 'opacity-50' : ''
-                  }`}
-                >
-                  <span className="text-slate-700 dark:text-slate-300 truncate">
-                    {t.layers[key].shortLabel}
-                  </span>
-                  <span className="font-mono font-semibold text-right w-16 text-slate-900 dark:text-white tabular-nums">
-                    {formatMetricValue(key, val, lang, scaleMax)}
-                  </span>
-                  <span className="font-mono text-right w-24 text-slate-500 dark:text-slate-400 tabular-nums">
-                    {formatMetricValue(key, med, lang, scaleMax)}
-                  </span>
+                <div key={key} className="py-2">
+                  <div
+                    className={`grid grid-cols-[1fr_auto_auto] gap-3 items-center ${
+                      isMissing ? 'opacity-65' : ''
+                    }`}
+                  >
+                    <span className="text-slate-700 dark:text-slate-300 truncate">
+                      {t.layers[key].shortLabel}
+                    </span>
+                    <span className="font-mono font-semibold text-right w-16 text-slate-900 dark:text-white tabular-nums">
+                      {formatMetricValue(key, val, lang, scaleMax)}
+                    </span>
+                    <span className="font-mono text-right w-24 text-slate-500 dark:text-slate-400 tabular-nums">
+                      {formatMetricValue(key, med, lang, scaleMax)}
+                    </span>
+                  </div>
+                  {isHeat && (
+                    <p className="mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                      {isMissing ? t.heatMissingNote : t.heatScaleNote}
+                    </p>
+                  )}
                 </div>
               );
             })}

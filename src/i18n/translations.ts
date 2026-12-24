@@ -48,6 +48,8 @@ export interface Translations {
   legendBivariateEnvAxis: string;
   legendBivariateSocioAxis: string;
   legendCustomWeightsNote: string;
+  heatScaleNote: string;
+  heatMissingNote: string;
   inspectorTitle: string;
   inspectorDaLabel: string;
   inspectorRegionLabel: string;
@@ -100,6 +102,10 @@ export interface Translations {
         colName: string;
         colPillar: string;
         colSource: string;
+        heatNoteTitle: string;
+        heatNoteBody: string;
+        heatSourceLinkLabel: string;
+        heatSourceLicense: string;
       };
       scaling: {
         index: string;
@@ -179,6 +185,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legendBivariateEnvAxis: 'Environmental Exposure →',
     legendBivariateSocioAxis: 'Socioeconomic Vulnerability →',
     legendCustomWeightsNote: 'Weighted model',
+    heatScaleNote: '1–3 = Urban Cool Islands · 8–9 = Urban Heat Islands (relative to Montréal population centre)',
+    heatMissingNote: 'Outside INSPQ 2021 population centre + 2 km buffer extent',
     inspectorTitle: 'Dissemination Area Profile',
     inspectorDaLabel: 'DAUID',
     inspectorRegionLabel: 'Greater Montreal',
@@ -214,7 +222,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       PILLAR1_ENV_EXPOSURE: {
         label: 'Pillar 1: Environmental Exposure',
         shortLabel: 'Env. Exposure (P1)',
-        description: 'Normalized composite of surface heat anomaly, impermeable surface cover, and canopy deficit.',
+        description: 'Normalized composite of relative heat island class (1–9), impermeable surface cover, and canopy deficit.',
       },
       PILLAR2_SOCIO_VULNERABILITY: {
         label: 'Pillar 2: Socioeconomic Vulnerability',
@@ -227,9 +235,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         description: 'Cross-classifies Environmental Exposure tertiles against Socioeconomic Vulnerability tertiles.',
       },
       TEMP_SURF_DEV_MEAN: {
-        label: 'Surface Heat Anomaly (°C)',
-        shortLabel: 'Surface Heat Anomaly',
-        description: 'Mean Land Surface Temperature deviation from the Greater Montreal urban baseline.',
+        label: 'Relative Heat Island Class (1–9)',
+        shortLabel: 'Heat Index (1–9)',
+        description: 'INSPQ/CERFO 2020–2022 classified relative heat/cool island index (1–9, DA mean).',
       },
       IMPERMEABLE_PCT: {
         label: 'Impermeable Surface (%)',
@@ -273,12 +281,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
     },
     riskCategories: {
-      'Critical Compound Risk': 'Critical Compound Risk',
-      'High Environmental Exposure': 'High Environmental Exposure',
-      'High Socioeconomic Vulnerability': 'High Socioeconomic Vulnerability',
-      'Moderate Compound Risk': 'Moderate Compound Risk',
-      'Moderate Vulnerability': 'Moderate Vulnerability',
-      'Low Vulnerability': 'Low Vulnerability',
+      'Moderate / Low Risk': 'Moderate / Low Risk',
+      'Physical Hotspot (High Heat/Runoff, Lower Social Deprivation)':
+        'Physical Hotspot (High Heat/Runoff, Lower Social Deprivation)',
+      'Unpopulated / No Socio Data': 'Unpopulated / No Socio Data',
+      'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)':
+        'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)',
+      'Social Priority (High Deprivation, Moderate Physical Exposure)':
+        'Social Priority (High Deprivation, Moderate Physical Exposure)',
     },
     methodology: {
       kicker: 'Technical Documentation · CMA 462',
@@ -294,12 +304,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
           p2: 'Rather than collapsing physical geography and social vulnerability into an opaque black box, the Greater Montreal Dashboard separates them into two equally weighted pillars (50% Environmental Exposure / 50% Socioeconomic Vulnerability at baseline). Analysts and urban planners can also explore sensitivity to alternative weightings interactively in the map Weight Sandbox.',
           pillar1Title: 'Pillar 1 — Environmental Exposure (50%)',
           pillar1Body:
-            'Captures micro-scale urban heat island intensity and built-surface thermal load through three remote-sensing indicators: mean land surface temperature deviation, impervious surface coverage, and tree canopy deficit.',
+            'Captures micro-scale urban heat island intensity and built-surface load through three remote-sensing indicators: the INSPQ/CERFO 1–9 relative heat island index, impervious surface coverage, and tree canopy deficit.',
           pillar2Title: 'Pillar 2 — Socioeconomic & Housing Vulnerability (50%)',
           pillar2Body:
             'Captures population sensitivity and dwelling fragility from the 2021 Canadian Census: seniors aged 65+, single-person households, renter tenure, dwellings needing major repairs, pre-1960 construction era, and after-tax low-income prevalence.',
           quote:
-            'Two neighborhoods experiencing identical surface temperatures face profoundly different human risks when one pairs dense pre-1960 rental housing with high rates of isolated seniors.',
+            'Two neighborhoods experiencing identical heat island intensity face profoundly different human risks when one pairs dense pre-1960 rental housing with high rates of isolated seniors.',
         },
         indicators: {
           index: '02',
@@ -310,11 +320,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
           colName: 'Indicator',
           colPillar: 'Pillar',
           colSource: 'Primary Source',
+          heatNoteTitle: 'Relative Heat Island Class (TEMP_SURF_DEV_MEAN)',
+          heatNoteBody:
+            'Uses the INSPQ/CERFO 2020–2022 Classified Heat/Cool Islands (ICFU) 1–9 relative index (aggregated by DA mean in EPSG:32198; normalized via Min-Max scaling). The 25 missing DAs fall outside the 2021 population centre + 2 km buffer extent.',
+          heatSourceLinkLabel: 'Full methodology & dataset (Données Québec)',
+          heatSourceLicense: 'CC-BY 4.0',
         },
         scaling: {
           index: '03',
           title: 'Min-Max Normalization & Composite Scoring',
-          p1: 'Because raw indicators operate on incompatible physical and statistical units (°C anomalies vs. percentage shares), every variable is standardized to a common [0, 100] scale using Min-Max normalization across all valid CMA 462 Dissemination Areas prior to aggregation.',
+          p1: 'Because raw indicators operate on incompatible statistical scales (a 1–9 relative heat index vs. percentage shares), every variable is standardized to a common [0, 100] scale using Min-Max normalization across all valid CMA 462 Dissemination Areas prior to aggregation.',
           formulaMinMaxTitle: 'Min-Max Variable Scaling',
           formulaCompositeTitle: 'Weighted Climate Vulnerability Index (50/50 Baseline)',
           p2: 'Each pillar is the arithmetic mean of its scaled constituent variables. At the 50/50 baseline, w₁ = 0.50 and w₂ = 0.50. Tertile cutoffs (33.3rd and 66.7th percentiles) on Pillar 1 and Pillar 2 independently power the 3×3 Bivariate Risk Matrix.',
@@ -327,12 +342,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
           statValid: 'Fully Scored Residential DAs',
           statNan: 'Suppressed / Unpopulated (Preserved as NaN)',
           p2: 'In CMA 462, exactly 218 of 6,574 Dissemination Areas have suppressed or null socioeconomic profiles—either because they are unpopulated land uses (parks, airports, ports, industrial estates) or because their resident count falls below Statistics Canada’s confidentiality threshold (population < 40).',
-          p3: 'In this scorecard, composite scores for those 218 zones are explicitly preserved as NaN and rendered in neutral gray across all map layers and legends. They are excluded from Best/Worst DA rankings, while any valid physical remote-sensing measurements (such as surface heat or impermeability) remain inspectable upon clicking the polygon.',
+          p3: 'In this scorecard, composite scores for those 218 zones are explicitly preserved as NaN and rendered in neutral gray across all map layers and legends. They are excluded from Best/Worst DA rankings, while any valid physical remote-sensing measurements (such as heat index or impermeability) remain inspectable upon clicking the polygon.',
         },
         etl: {
           index: '05',
           title: 'Python & GeoPandas ETL Pipeline',
-          p1: 'The spatial dataset powering the interactive map is compiled offline via a reproducible Python/GeoPandas pipeline that harmonizes Statistics Canada boundary files, census tables, and CMM (Communauté métropolitaine de Montréal) rasters into a single web-optimized WGS84 GeoJSON and summary JSON.',
+          p1: 'The spatial dataset powering the interactive map is compiled offline via a reproducible Python/GeoPandas pipeline that harmonizes Statistics Canada boundary files, census tables, INSPQ/CERFO ICFU heat-island classes, and CMM land-cover rasters into a single web-optimized WGS84 GeoJSON and summary JSON.',
           steps: [
             {
               title: '1. Boundary & CRS Alignment',
@@ -342,7 +357,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
             {
               title: '2. Zonal Raster Statistics',
               detail:
-                'Extract per-DA mean Land Surface Temperature deviation, impermeable surface fraction, and canopy deficit from CMM / Landsat thermal and land-cover layers via rasterstats.',
+                'Aggregate the INSPQ/CERFO 2020–2022 ICFU 1–9 relative heat/cool island index by DA mean in EPSG:32198 (preserving 25 DAs outside the 2021 population centre + 2 km buffer as NaN), alongside CMM impermeable surface fraction and canopy deficit via rasterstats.',
             },
             {
               title: '3. Census Profile Join & NaN Masking',
@@ -408,6 +423,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legendBivariateEnvAxis: 'Exposition environnementale →',
     legendBivariateSocioAxis: 'Vulnérabilité socioéconomique →',
     legendCustomWeightsNote: 'Pondération personnalisée',
+    heatScaleNote: '1–3 = Îlots de fraîcheur urbains · 8–9 = Îlots de chaleur urbains (relatif au centre de population de Montréal)',
+    heatMissingNote: 'Hors de la zone CTRPOP 2021 + tampon de 2 km (INSPQ)',
     inspectorTitle: 'Profil de l’aire de diffusion',
     inspectorDaLabel: 'IDUAD (DAUID)',
     inspectorRegionLabel: 'Grand Montréal',
@@ -443,7 +460,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       PILLAR1_ENV_EXPOSURE: {
         label: 'Pilier 1 : Exposition environnementale',
         shortLabel: 'Exposition env. (P1)',
-        description: 'Composite normalisé de l’anomalie thermique de surface, de l’imperméabilité et du déficit de canopée.',
+        description: 'Composite normalisé de l’indice relatif d’îlot de chaleur (1–9), de l’imperméabilité et du déficit de canopée.',
       },
       PILLAR2_SOCIO_VULNERABILITY: {
         label: 'Pilier 2 : Vulnérabilité socioéconomique',
@@ -456,9 +473,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         description: 'Croise les tertiles d’exposition environnementale et de vulnérabilité socioéconomique.',
       },
       TEMP_SURF_DEV_MEAN: {
-        label: 'Anomalie thermique de surface (°C)',
-        shortLabel: 'Anomalie thermique',
-        description: 'Écart moyen de température de surface par rapport à la référence métropolitaine du Grand Montréal.',
+        label: "Indice relatif d'îlot de chaleur (1–9)",
+        shortLabel: 'Indice chaleur (1–9)',
+        description: 'Indice classifié relatif d’îlots de chaleur/fraîcheur urbains 2020–2022 (ICFU 1–9, INSPQ/CERFO).',
       },
       IMPERMEABLE_PCT: {
         label: 'Surfaces imperméables (%)',
@@ -502,12 +519,14 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
     },
     riskCategories: {
-      'Critical Compound Risk': 'Risque composé critique',
-      'High Environmental Exposure': 'Exposition environnementale élevée',
-      'High Socioeconomic Vulnerability': 'Vulnérabilité socioéconomique élevée',
-      'Moderate Compound Risk': 'Risque composé modéré',
-      'Moderate Vulnerability': 'Vulnérabilité modérée',
-      'Low Vulnerability': 'Faible vulnérabilité',
+      'Moderate / Low Risk': 'Risque modéré / faible',
+      'Physical Hotspot (High Heat/Runoff, Lower Social Deprivation)':
+        'Point chaud physique (chaleur/ruissellement élevés, défavorisation sociale plus faible)',
+      'Unpopulated / No Socio Data': 'Non peuplé / Données socio-démographiques manquantes',
+      'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)':
+        'Priorité 1 : Risque cumulatif aigu (aléa élevé + vulnérabilité élevée)',
+      'Social Priority (High Deprivation, Moderate Physical Exposure)':
+        'Priorité sociale (défavorisation élevée, exposition physique modérée)',
     },
     methodology: {
       kicker: 'Documentation technique · RMR 462',
@@ -523,12 +542,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
           p2: 'Plutôt que d’agréger géographie physique et fragilité sociale dans une boîte noire opaque, ce tableau de bord les dissocie en deux piliers de poids égal (50 % Exposition environnementale / 50 % Vulnérabilité socioéconomique). Les utilisateurs peuvent tester d’autres pondérations en temps réel dans l’outil de pondération de la carte.',
           pillar1Title: 'Pilier 1 — Exposition environnementale (50 %)',
           pillar1Body:
-            'Mesure l’intensité locale des îlots de chaleur urbains et la charge thermique des surfaces via trois indicateurs satellitaires : écart de température de surface, taux d’imperméabilité et déficit de canopée.',
+            'Mesure l’intensité locale des îlots de chaleur urbains et l’exposition biophysique via trois indicateurs satellitaires : indice relatif d’îlot de chaleur 1–9 (ICFU, INSPQ/CERFO), taux d’imperméabilité et déficit de canopée.',
           pillar2Title: 'Pilier 2 — Vulnérabilité socioéconomique et logement (50 %)',
           pillar2Body:
             'Mesure la sensibilité démographique et l’état du bâti à partir du Recensement canadien de 2021 : aînés de 65 ans+, personnes vivant seules, locataires, logements nécessitant des réparations majeures, constructions pré-1960 et faible revenu après impôt.',
           quote:
-            'Deux quartiers soumis à la même température de surface font face à des risques humains profondément différents lorsque l’un combine des logements locatifs pré-1960 et une forte proportion d’aînés isolés.',
+            'Deux quartiers soumis à une intensité d’îlot de chaleur identique font face à des risques humains profondément différents lorsque l’un combine des logements locatifs pré-1960 et une forte proportion d’aînés isolés.',
         },
         indicators: {
           index: '02',
@@ -539,11 +558,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
           colName: 'Indicateur',
           colPillar: 'Pilier',
           colSource: 'Source principale',
+          heatNoteTitle: "Indice relatif d'îlot de chaleur (TEMP_SURF_DEV_MEAN)",
+          heatNoteBody:
+            "Utilise l'indice relatif 1–9 des îlots de chaleur/fraîcheur urbains (ICFU 2020–2022, INSPQ/CERFO), agrégé par moyenne à l'AD en EPSG:32198 et normalisé (Min-Max). Les 25 AD manquantes se situent hors du centre de population 2021 + tampon de 2 km.",
+          heatSourceLinkLabel: 'Méthodologie complète et données (Données Québec)',
+          heatSourceLicense: 'CC-BY 4.0',
         },
         scaling: {
           index: '03',
           title: 'Normalisation Min-Max et calcul composite',
-          p1: 'Comme les variables brutes s’expriment dans des unités hétérogènes (écarts en °C vs pourcentages), chaque indicateur est ramené sur une échelle commune [0, 100] par normalisation Min-Max sur l’ensemble des AD valides de la RMR 462 avant agrégation.',
+          p1: 'Comme les variables brutes s’expriment sur des échelles hétérogènes (indice relatif 1–9 vs pourcentages), chaque indicateur est ramené sur une échelle commune [0, 100] par normalisation Min-Max sur l’ensemble des AD valides de la RMR 462 avant agrégation.',
           formulaMinMaxTitle: 'Normalisation Min-Max des variables',
           formulaCompositeTitle: 'Indice de vulnérabilité climatique pondéré (référence 50/50)',
           p2: 'Chaque pilier correspond à la moyenne arithmétique de ses variables normalisées. Par défaut, w₁ = 0,50 et w₂ = 0,50. Les seuils de tertiles (33,3e et 66,7e centiles) de chaque pilier alimentent indépendamment la matrice bivariée 3×3.',
@@ -561,7 +585,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         etl: {
           index: '05',
           title: 'Pipeline ETL Python et GeoPandas',
-          p1: 'Le jeu de données spatiales qui alimente la carte est produit hors ligne par un pipeline reproductible en Python/GeoPandas qui fusionne les limites de Statistique Canada, les profils du recensement et les rasters de la CMM en un fichier GeoJSON WGS84 optimisé et un fichier JSON de médianes.',
+          p1: 'Le jeu de données spatiales qui alimente la carte est produit hors ligne par un pipeline reproductible en Python/GeoPandas qui fusionne les limites de Statistique Canada, les profils du recensement, l’indice ICFU (INSPQ/CERFO) et les rasters d’occupation du sol de la CMM en un fichier GeoJSON WGS84 optimisé et un fichier JSON de médianes.',
           steps: [
             {
               title: '1. Alignement des géométries et projection',
@@ -571,7 +595,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
             {
               title: '2. Statistiques zonales raster',
               detail:
-                'Extraction par AD de l’écart moyen de température de surface, du taux de surfaces imperméables et du déficit de canopée à partir des couches thermiques et d’occupation du sol (CMM / Landsat) via rasterstats.',
+                'Agrégation par moyenne à l’AD en EPSG:32198 de l’indice relatif 1–9 des îlots de chaleur/fraîcheur urbains (ICFU 2020–2022, INSPQ/CERFO — les 25 AD hors CTRPOP 2021 + tampon de 2 km demeurant NaN), ainsi que de l’imperméabilité et du déficit de canopée (CMM) via rasterstats.',
             },
             {
               title: '3. Jointure du recensement et masquage NaN',
@@ -591,6 +615,50 @@ export const TRANSLATIONS: Record<Language, Translations> = {
   },
 };
 
+export const riskCategories: Record<string, { en: string; fr: string }> = {
+  'Moderate / Low Risk': {
+    en: 'Moderate / Low Risk',
+    fr: 'Risque modéré / faible',
+  },
+  'Physical Hotspot (High Heat/Runoff, Lower Social Deprivation)': {
+    en: 'Physical Hotspot (High Heat/Runoff, Lower Social Deprivation)',
+    fr: 'Point chaud physique (chaleur/ruissellement élevés, défavorisation sociale plus faible)',
+  },
+  'Unpopulated / No Socio Data': {
+    en: 'Unpopulated / No Socio Data',
+    fr: 'Non peuplé / Données socio-démographiques manquantes',
+  },
+  'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)': {
+    en: 'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)',
+    fr: 'Priorité 1 : Risque cumulatif aigu (aléa élevé + vulnérabilité élevée)',
+  },
+  'Social Priority (High Deprivation, Moderate Physical Exposure)': {
+    en: 'Social Priority (High Deprivation, Moderate Physical Exposure)',
+    fr: 'Priorité sociale (défavorisation élevée, exposition physique modérée)',
+  },
+};
+
+export function translateRiskCategory(
+  rawValue: string | null | undefined,
+  lang: 'en' | 'fr'
+): string {
+  if (rawValue === null || rawValue === undefined) {
+    return riskCategories['Unpopulated / No Socio Data'][lang];
+  }
+  const trimmed = rawValue.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'nan') {
+    return riskCategories['Unpopulated / No Socio Data'][lang];
+  }
+  const entry = riskCategories[trimmed];
+  if (entry) {
+    return entry[lang];
+  }
+  return rawValue;
+}
+
+export const ICFU_DONNEES_QUEBEC_URL =
+  'https://www.donneesquebec.ca/recherche/dataset/ilots-de-chaleur-fraicheur-urbains-et-ecarts-de-temperature-relatifs-2020-2022';
+
 export interface IndicatorMetaRow {
   key: MetricKey;
   pillar: 1 | 2;
@@ -602,8 +670,8 @@ export const INDICATOR_TABLE_META: IndicatorMetaRow[] = [
   {
     key: 'TEMP_SURF_DEV_MEAN',
     pillar: 1,
-    sourceEn: 'CMM / Landsat 8–9 Thermal Infrared (Summer LST)',
-    sourceFr: 'CMM / Landsat 8–9 Infrarouge thermique (LST été)',
+    sourceEn: 'INSPQ / CERFO — 2020–2022 Classified Heat/Cool Islands (ICFU 1–9, CC-BY 4.0)',
+    sourceFr: 'INSPQ / CERFO — Îlots de chaleur/fraîcheur urbains 2020–2022 (ICFU 1–9, CC-BY 4.0)',
   },
   {
     key: 'IMPERMEABLE_PCT',

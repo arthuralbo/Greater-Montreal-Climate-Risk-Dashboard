@@ -16,7 +16,7 @@ import type {
   LayerId,
   WeightConfig,
 } from '../types/climate';
-import type { Translations } from '../i18n/translations';
+import { translateRiskCategory, type Translations } from '../i18n/translations';
 import {
   COMPOSITE_LAYERS,
   RAW_ENV_METRICS,
@@ -415,6 +415,12 @@ export function LayersDrawer({
                               {item.feature.properties._label}
                             </div>
                           )}
+                          <div
+                            className="text-[10px] text-slate-500 dark:text-slate-400 truncate max-w-[175px]"
+                            title={translateRiskCategory(item.feature.properties.RISK_CATEGORY, lang)}
+                          >
+                            {translateRiskCategory(item.feature.properties.RISK_CATEGORY, lang)}
+                          </div>
                         </div>
                       </div>
                       <span

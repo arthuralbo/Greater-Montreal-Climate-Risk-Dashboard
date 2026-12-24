@@ -9,6 +9,7 @@ import type {
   ThemeMode,
   WeightConfig,
 } from '../types/climate';
+import { translateRiskCategory } from '../i18n/translations';
 
 export type RGBA = [number, number, number, number];
 
@@ -49,14 +50,13 @@ export function toNullableNumber(val: unknown): number | null {
 }
 
 /**
- * Detects whether composite scores are stored on a 0-1 scale or a 0-100 scale.
+ * Detects whether composite CLIMATE_VULNERABILITY_INDEX is stored on a 0-1 or 0-100 scale.
+ * Pillar 1 & Pillar 2 are always normalized on a 0.0 to 1.0 scale.
  */
 export function detectScoreScale(features: DAFeature[]): 1 | 100 {
   for (const f of features) {
     const v = toNullableNumber(f.properties?.CLIMATE_VULNERABILITY_INDEX);
     if (v !== null && v > 1.5) return 100;
-    const p1 = toNullableNumber(f.properties?.PILLAR1_ENV_EXPOSURE);
-    if (p1 !== null && p1 > 1.5) return 100;
   }
   return 100;
 }
@@ -101,7 +101,13 @@ export function computeEffectiveScores(
 
   const w1 = weights.pillar1 / 100;
   const w2 = weights.pillar2 / 100;
-  const vulnerability = Number(Math.max(0, Math.min(scaleMax, w1 * pillar1 + w2 * pillar2)).toFixed(2));
+  // Pillar 1 & Pillar 2 are on [0, 1]; multiply weighted average by scaleMax (100) for composite index
+  const p1Unit = pillar1 > 1.5 ? pillar1 / 100 : pillar1;
+  const p2Unit = pillar2 > 1.5 ? pillar2 / 100 : pillar2;
+  const weighted01 = w1 * p1Unit + w2 * p2Unit;
+  const vulnerability = Number(
+    Math.max(0, Math.min(scaleMax, weighted01 * scaleMax)).toFixed(2)
+  );
 
   return {
     vulnerability,
@@ -145,24 +151,24 @@ export const METRIC_DOMAINS: Record<MetricKey, MetricDomain> = {
   },
   PILLAR1_ENV_EXPOSURE: {
     min: 0,
-    max: 100,
-    unit: '/ 100',
-    decimals: 1,
+    max: 1,
+    unit: '',
+    decimals: 2,
     polarity: 'higher-worse',
     ramp: ['#ecfdf5', '#99f6e4', '#fbbf24', '#ea580c', '#9a3412'],
   },
   PILLAR2_SOCIO_VULNERABILITY: {
     min: 0,
-    max: 100,
-    unit: '/ 100',
-    decimals: 1,
+    max: 1,
+    unit: '',
+    decimals: 2,
     polarity: 'higher-worse',
     ramp: ['#eff6ff', '#bfdbfe', '#93c5fd', '#4f46e5', '#312e81'],
   },
   TEMP_SURF_DEV_MEAN: {
-    min: -3.5,
-    max: 4.5,
-    unit: '°C',
+    min: 1,
+    max: 9,
+    unit: '/ 9',
     decimals: 2,
     polarity: 'higher-worse',
     ramp: ['#2563eb', '#93c5fd', '#fef3c7', '#f97316', '#b91c1c'],
@@ -305,13 +311,13 @@ export function getFeatureFillColor(
     if (scores.vulnerability === null) return nanColor;
     let envT = parseTertile(props.ENV_TERTILE);
     let socT = parseTertile(props.SOCIO_TERTILE);
-    // Fallback if tertile keys aren't populated but pillar scores are
+    // Fallback if tertile keys aren't populated but 0-1 pillar scores are
     if (envT === null && scores.pillar1 !== null) {
-      const p1Norm = scores.pillar1 / scaleMax;
+      const p1Norm = scores.pillar1 > 1.5 ? scores.pillar1 / 100 : scores.pillar1;
       envT = p1Norm < 0.333 ? 0 : p1Norm < 0.666 ? 1 : 2;
     }
     if (socT === null && scores.pillar2 !== null) {
-      const p2Norm = scores.pillar2 / scaleMax;
+      const p2Norm = scores.pillar2 > 1.5 ? scores.pillar2 / 100 : scores.pillar2;
       socT = p2Norm < 0.333 ? 0 : p2Norm < 0.666 ? 1 : 2;
     }
     if (envT === null || socT === null) return nanColor;
@@ -323,12 +329,7 @@ export function getFeatureFillColor(
 
   const domain = METRIC_DOMAINS[layer];
   const effectiveMax =
-    (layer === 'CLIMATE_VULNERABILITY_INDEX' ||
-      layer === 'PILLAR1_ENV_EXPOSURE' ||
-      layer === 'PILLAR2_SOCIO_VULNERABILITY') &&
-    scaleMax === 1
-      ? 1
-      : domain.max;
+    layer === 'CLIMATE_VULNERABILITY_INDEX' && scaleMax === 1 ? 1 : domain.max;
 
   const t = (val - domain.min) / (effectiveMax - domain.min || 1);
   return interpolateRamp(domain.ramp, t, alpha);
@@ -344,20 +345,15 @@ export function formatMetricValue(
     return 'NaN';
   }
   const domain = METRIC_DOMAINS[metric];
-  const isComposite =
-    metric === 'CLIMATE_VULNERABILITY_INDEX' ||
-    metric === 'PILLAR1_ENV_EXPOSURE' ||
-    metric === 'PILLAR2_SOCIO_VULNERABILITY';
-
-  const displayVal = isComposite && scaleMax === 1 ? val * 100 : val;
+  const displayVal =
+    metric === 'CLIMATE_VULNERABILITY_INDEX' && scaleMax === 1 ? val * 100 : val;
   const formatted = displayVal.toLocaleString(lang === 'fr' ? 'fr-CA' : 'en-CA', {
     minimumFractionDigits: domain.decimals,
     maximumFractionDigits: domain.decimals,
   });
 
   if (metric === 'TEMP_SURF_DEV_MEAN') {
-    const sign = displayVal > 0 ? '+' : '';
-    return `${sign}${formatted} °C`;
+    return `${formatted} / 9`;
   }
   if (domain.unit === '%') {
     return `${formatted}%`;
@@ -411,11 +407,8 @@ export function featureIntersectsBounds(feature: DAFeature, bounds: BoundingBox)
 export function normalizeForChart(metric: MetricKey, val: number | null, scaleMax: 1 | 100 = 100): number | null {
   if (val === null || !Number.isFinite(val)) return null;
   const domain = METRIC_DOMAINS[metric];
-  const isComposite =
-    metric === 'CLIMATE_VULNERABILITY_INDEX' ||
-    metric === 'PILLAR1_ENV_EXPOSURE' ||
-    metric === 'PILLAR2_SOCIO_VULNERABILITY';
-  const scaledVal = isComposite && scaleMax === 1 ? val * 100 : val;
+  const scaledVal =
+    metric === 'CLIMATE_VULNERABILITY_INDEX' && scaleMax === 1 ? val * 100 : val;
   const pct = ((scaledVal - domain.min) / (domain.max - domain.min || 1)) * 100;
   return Number(Math.max(0, Math.min(100, pct)).toFixed(1));
 }
@@ -449,7 +442,12 @@ export function exportDaToCsv(
     ],
     [
       lang === 'fr' ? 'Catégorie de risque' : 'Risk Category',
-      props.RISK_CATEGORY ?? 'Insufficient Data / Unpopulated (NaN)',
+      translateRiskCategory(props.RISK_CATEGORY, lang),
+      '—',
+    ],
+    [
+      'RISK_CATEGORY (raw)',
+      props.RISK_CATEGORY ?? 'Unpopulated / No Socio Data',
       '—',
     ],
     [

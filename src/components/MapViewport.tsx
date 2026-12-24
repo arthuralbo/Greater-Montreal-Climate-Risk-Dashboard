@@ -16,7 +16,7 @@ import type {
   ThemeMode,
   WeightConfig,
 } from '../types/climate';
-import type { Translations } from '../i18n/translations';
+import { translateRiskCategory, type Translations } from '../i18n/translations';
 import {
   computeEffectiveScores,
   formatMetricValue,
@@ -383,6 +383,8 @@ export function MapViewport({
     if (!f) return null;
     const p = f.properties;
     const scores = computeEffectiveScores(p, weights, scaleMax);
+    const isHeatLayer = tooltipLayer === 'TEMP_SURF_DEV_MEAN';
+    const isMissingHeat = isHeatLayer && p.TEMP_SURF_DEV_MEAN === null;
 
     let valueText: string;
     if (tooltipLayer === 'BIVARIATE_MATRIX') {
@@ -405,10 +407,10 @@ export function MapViewport({
 
     return (
       <div
-        className="pointer-events-none fixed z-30 max-w-[260px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md px-3 py-2.5 shadow-lg text-xs"
+        className="pointer-events-none fixed z-30 max-w-[280px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md px-3 py-2.5 shadow-lg text-xs"
         style={{
-          left: Math.min(leftOffset + 16, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 275),
-          top: Math.max(68, Math.min(hoverInfo.y + 72, (typeof window !== 'undefined' ? window.innerHeight : 800) - 135)),
+          left: Math.min(leftOffset + 16, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 295),
+          top: Math.max(68, Math.min(hoverInfo.y + 72, (typeof window !== 'undefined' ? window.innerHeight : 800) - 160)),
         }}
       >
         <div className="flex items-center justify-between gap-3">
@@ -430,6 +432,18 @@ export function MapViewport({
             {valueText}
           </span>
         </div>
+        <p className="mt-1 text-[10px] leading-snug text-slate-600 dark:text-slate-300">
+          {translateRiskCategory(p.RISK_CATEGORY, lang)}
+        </p>
+        {isMissingHeat ? (
+          <p className="mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+            {t.heatMissingNote}
+          </p>
+        ) : isHeatLayer ? (
+          <p className="mt-1 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+            {t.heatScaleNote}
+          </p>
+        ) : null}
         <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">{t.tooltipClickInspect}</p>
       </div>
     );

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { TopBar } from '../components/TopBar';
 import { useDashboardState } from '../context/DashboardStateContext';
 import type { Language, ThemeMode } from '../types/climate';
-import { INDICATOR_TABLE_META, type Translations } from '../i18n/translations';
+import { ICFU_DONNEES_QUEBEC_URL, INDICATOR_TABLE_META, type Translations } from '../i18n/translations';
 import { NAN_HEX_DARK, NAN_HEX_LIGHT } from '../utils/scoring';
 
 interface MethodologyPageProps {
@@ -24,9 +24,10 @@ from rasterstats import zonal_stats
 das = gpd.read_file("lda_000b21a_e.shp").query("CMAUID == '462'").to_crs(epsg=32188)
 das["landarea"] = (das.geometry.area / 1e6).round(4)
 
-# 2. Extract zonal environmental rasters (LST anomaly, imperviousness, canopy deficit)
-das["TEMP_SURF_DEV_MEAN"] = [s["mean"] for s in zonal_stats(das, "cmm_lst_dev.tif", stats="mean")]
-das["IMPERMEABLE_PCT"]    = [s["mean"] for s in zonal_stats(das, "cmm_impervious.tif", stats="mean")]
+# 2. Extract zonal environmental rasters (INSPQ/CERFO ICFU 1-9 in EPSG:32198, imperviousness, canopy deficit)
+das_32198 = das.to_crs(epsg=32198)
+das["TEMP_SURF_DEV_MEAN"]  = [s["mean"] for s in zonal_stats(das_32198, "icfu_2020_2022_class_1_9.tif", stats="mean")]
+das["IMPERMEABLE_PCT"]     = [s["mean"] for s in zonal_stats(das, "cmm_impervious.tif", stats="mean")]
 das["CANOPEE_DEFICIT_PCT"] = 100.0 - pd.Series([s["mean"] for s in zonal_stats(das, "cmm_canopy.tif", stats="mean")])
 
 # 3. Join 2021 Census profile; preserve suppressed ("x", "..", "...") strictly as NaN
@@ -228,6 +229,33 @@ export function MethodologyPage({
                     ))}
                   </tbody>
                 </table>
+              </div>
+
+              {/* Concise INSPQ/CERFO ICFU 1-9 Note + Données Québec Source Link */}
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#111827] px-4 py-3.5 space-y-2">
+                <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                  {s.indicators.heatNoteTitle}
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  {s.indicators.heatNoteBody}
+                </p>
+                <div className="pt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <a
+                    href={ICFU_DONNEES_QUEBEC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 font-medium text-teal-700 dark:text-teal-400 hover:text-teal-900 dark:hover:text-teal-300 underline-offset-4 hover:underline transition-colors"
+                  >
+                    <span>{s.indicators.heatSourceLinkLabel}</span>
+                    <ExternalLink className="w-3 h-3 shrink-0" />
+                  </a>
+                  <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                    {s.indicators.heatSourceLicense}
+                  </span>
+                </div>
               </div>
             </section>
 

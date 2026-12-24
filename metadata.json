@@ -1,0 +1,8 @@
+{
+  "name": "Greater Montreal Climate Risk & Resiliency Scorecard (CMA 462)",
+  "description": "Interactive spatial scorecard analyzing environmental exposure, socioeconomic vulnerability, and climate resiliency across Greater Montreal (CMA 462) Dissemination Areas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

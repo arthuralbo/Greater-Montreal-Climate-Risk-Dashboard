@@ -103,8 +103,24 @@ export function LayersDrawer({
     onChangeWeights({ pillar1: clamped, pillar2: 100 - clamped });
   };
 
-  // Collapsed state: floating pill button so the map remains completely unobstructed
+  // Collapsed state: circular icon button during Split View, floating pill otherwise
   if (!open) {
+    if (splitView) {
+      return (
+        <div className="absolute top-3.5 left-3.5 z-20">
+          <button
+            type="button"
+            onClick={onToggleOpen}
+            aria-label={t.layersDrawerTitle}
+            title={t.layersDrawerTitle}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md text-slate-900 dark:text-slate-100 shadow-md hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+          >
+            <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+          </button>
+        </div>
+      );
+    }
+
     return (
       <div className="absolute top-3.5 left-3.5 z-20">
         <button
@@ -118,7 +134,7 @@ export function LayersDrawer({
             ·
           </span>
           <span className="font-normal text-slate-600 dark:text-slate-300 max-w-[160px] truncate">
-            {splitView ? t.splitViewTitle : t.layers[activeLayer].shortLabel}
+            {t.layers[activeLayer].shortLabel}
           </span>
         </button>
       </div>

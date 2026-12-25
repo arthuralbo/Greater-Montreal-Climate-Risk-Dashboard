@@ -179,7 +179,13 @@ export function MapPage({
           activeLayer={activeLayer}
           onSelectLayer={setActiveLayer}
           splitView={splitView}
-          onToggleSplitView={() => setSplitView((prev) => !prev)}
+          onToggleSplitView={() => {
+            const next = !splitView;
+            setSplitView(next);
+            if (next) {
+              setLayersOpen(false);
+            }
+          }}
           weights={weights}
           onChangeWeights={setWeights}
           weightsOpen={weightsAccordionOpen}

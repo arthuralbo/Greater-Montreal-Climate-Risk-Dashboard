@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { MapboxOverlay } from '@deck.gl/mapbox';
 import { GeoJsonLayer } from '@deck.gl/layers';
 import type { PickingInfo } from '@deck.gl/core';
@@ -24,6 +25,8 @@ import {
   getFeatureMetricValue,
 } from '../utils/scoring';
 import type { SavedCamera } from '../context/DashboardStateContext';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 const BASEMAP_STYLES: Record<ThemeMode, string> = {
   light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
@@ -85,6 +88,7 @@ function SingleMapPane({
   const initialCameraRef = useRef<SavedCamera>(initialCamera);
   const isSyncingRef = useRef(false);
   const lastFlySeqRef = useRef<number>(0);
+  const [overlayReady, setOverlayReady] = useState(false);
 
   const onHoverRef = useRef(onHoverDa);
   onHoverRef.current = onHoverDa;
@@ -119,14 +123,9 @@ function SingleMapPane({
       map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     }
 
-    const overlay = new MapboxOverlay({
-      interleaved: false,
-      layers: [],
-    });
-    map.addControl(overlay as unknown as maplibregl.IControl);
-
     mapRef.current = map;
-    overlayRef.current = overlay;
+
+    let cancelled = false;
 
     const emitBoundsAndSave = () => {
       if (onBoundsRef.current) {
@@ -149,7 +148,22 @@ function SingleMapPane({
       }
     };
 
-    map.on('load', emitBoundsAndSave);
+    const mountOverlay = () => {
+      if (cancelled || overlayRef.current) return;
+      const overlay = new MapboxOverlay({
+        interleaved: false,
+        layers: [],
+      });
+      map.addControl(overlay as unknown as maplibregl.IControl);
+      overlayRef.current = overlay;
+      setOverlayReady(true);
+    };
+
+    map.on('style.load', mountOverlay);
+    map.on('load', () => {
+      mountOverlay();
+      emitBoundsAndSave();
+    });
     map.on('moveend', emitBoundsAndSave);
 
     map.on('move', () => {
@@ -170,6 +184,7 @@ function SingleMapPane({
     resizeObserver.observe(container);
 
     return () => {
+      cancelled = true;
       if (onSaveCameraRef.current) {
         const c = map.getCenter();
         onSaveCameraRef.current({
@@ -180,6 +195,7 @@ function SingleMapPane({
         });
       }
       resizeObserver.disconnect();
+      setOverlayReady(false);
       map.remove();
       mapRef.current = null;
       overlayRef.current = null;
@@ -238,26 +254,28 @@ function SingleMapPane({
   // Update Deck.gl GeoJsonLayer whenever data, active layer, weights, theme, hover, or selection changes
   useEffect(() => {
     const overlay = overlayRef.current;
-    if (!overlay) return;
+    if (!overlay || !overlayReady) return;
 
+    // Subtle low-opacity borders so DA shapes stay legible without cluttering Carto street labels
     const strokeBase: [number, number, number, number] =
-      theme === 'dark' ? [148, 163, 184, 95] : [15, 23, 42, 75];
+      theme === 'dark' ? [148, 163, 184, 80] : [15, 23, 42, 65];
     const strokeSelected: [number, number, number, number] =
       theme === 'dark' ? [248, 250, 252, 255] : [15, 23, 42, 255];
     const strokeHovered: [number, number, number, number] =
-      theme === 'dark' ? [45, 212, 191, 240] : [13, 148, 136, 240];
+      theme === 'dark' ? [45, 212, 191, 255] : [13, 148, 136, 255];
 
     const layer = new GeoJsonLayer<DAFeature['properties']>({
       id: `cma462-da-layer-${paneId}`,
       data: geojson,
+      opacity: 0.75,
       pickable: true,
       stroked: true,
       filled: true,
       extruded: false,
       lineWidthUnits: 'pixels',
-      lineWidthMinPixels: 0.75,
+      lineWidthMinPixels: 0.5,
       getFillColor: (d) =>
-        getFeatureFillColor(d.properties, activeLayer, weights, theme, scaleMax, 190),
+        getFeatureFillColor(d.properties, activeLayer, weights, theme, scaleMax, 255),
       getLineColor: (d) => {
         const id = d.properties?.dauid;
         if (id && id === selectedDauid) return strokeSelected;
@@ -268,7 +286,7 @@ function SingleMapPane({
         const id = d.properties?.dauid;
         if (id && id === selectedDauid) return 2.8;
         if (id && id === hoveredDauid) return 2.0;
-        return 0.8;
+        return 0.6;
       },
       updateTriggers: {
         getFillColor: [activeLayer, weights.pillar1, weights.pillar2, theme, scaleMax],
@@ -296,9 +314,19 @@ function SingleMapPane({
     });
 
     overlay.setProps({ layers: [layer] });
-  }, [geojson, activeLayer, weights, theme, scaleMax, selectedDauid, hoveredDauid, paneId]);
+  }, [
+    geojson,
+    activeLayer,
+    weights,
+    theme,
+    scaleMax,
+    selectedDauid,
+    hoveredDauid,
+    paneId,
+    overlayReady,
+  ]);
 
-  return <div ref={containerRef} className="w-full h-full relative" />;
+  return <div ref={containerRef} className="relative w-full h-full" />;
 }
 
 export interface MapViewportProps {
@@ -479,7 +507,7 @@ export function MapViewport({
   return (
     <div className="w-full h-full grid grid-cols-1 md:grid-cols-2 relative">
       {/* Left Split Pane: Environmental Exposure */}
-      <div className="relative w-full h-full border-b md:border-b-0 md:border-r border-slate-300 dark:border-slate-700">
+      <div className="relative w-full h-full min-h-0 border-b md:border-b-0 md:border-r border-slate-300 dark:border-slate-700">
         <SingleMapPane
           paneId="split-left"
           geojson={geojson}
@@ -544,7 +572,7 @@ export function MapViewport({
       </div>
 
       {/* Right Split Pane: Housing Fragility */}
-      <div className="relative w-full h-full">
+      <div className="relative w-full h-full min-h-0">
         <SingleMapPane
           paneId="split-right"
           geojson={geojson}

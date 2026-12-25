@@ -302,9 +302,13 @@ export function getFeatureFillColor(
   weights: WeightConfig,
   theme: ThemeMode,
   scaleMax: 1 | 100 = 100,
-  alpha = 195
+  alpha = 255
 ): RGBA {
-  const nanColor = hexToRgba(theme === 'dark' ? NAN_HEX_DARK : NAN_HEX_LIGHT, 155);
+  // With GeoJsonLayer opacity: 0.75:
+  // - Scored DAs use full alpha (255 * 0.75 = 0.75 effective fill opacity)
+  // - NaN / Unpopulated DAs use ~0.53 alpha (136 * 0.75 ≈ 0.40 effective opacity)
+  const nanAlpha = Math.round(alpha * 0.53);
+  const nanColor = hexToRgba(theme === 'dark' ? NAN_HEX_DARK : NAN_HEX_LIGHT, nanAlpha);
 
   if (layer === 'BIVARIATE_MATRIX') {
     const scores = computeEffectiveScores(props, weights, scaleMax);

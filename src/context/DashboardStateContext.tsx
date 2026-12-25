@@ -17,7 +17,7 @@ export interface SavedCamera {
 
 export const DEFAULT_MONTREAL_CAMERA: SavedCamera = {
   center: [-73.585, 45.502],
-  zoom: 11.4,
+  zoom: 10.3,
   bearing: 0,
   pitch: 0,
 };

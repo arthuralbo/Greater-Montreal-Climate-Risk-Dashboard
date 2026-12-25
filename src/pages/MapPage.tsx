@@ -1,10 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { TopBar } from '../components/TopBar';
 import { MapViewport, type FlyTarget } from '../components/MapViewport';
 import { LayersDrawer } from '../components/LayersDrawer';
 import { SummaryPill } from '../components/SummaryPill';
 import { DynamicLegend } from '../components/DynamicLegend';
 import { DaInspectorDrawer } from '../components/DaInspectorDrawer';
+import {
+  WelcomeModal,
+  hasSeenWelcomeModal,
+  markWelcomeModalSeen,
+} from '../components/WelcomeModal';
 import { useDashboardState } from '../context/DashboardStateContext';
 import type { ClimateDataState } from '../hooks/useClimateData';
 import type {
@@ -16,6 +22,7 @@ import type {
 } from '../types/climate';
 import type { Translations } from '../i18n/translations';
 import { getFeatureBounds, getFeatureCenter } from '../utils/scoring';
+import { fetchOsmBoundaryGeometry } from '../utils/geocoding';
 
 interface MapPageProps {
   data: ClimateDataState;
@@ -63,6 +70,8 @@ export function MapPage({
     setSearchBounds,
     searchAreaLabel,
     setSearchAreaLabel,
+    searchHighlight,
+    setSearchHighlight,
     savedCamera,
     setSavedCamera,
   } = useDashboardState();
@@ -70,6 +79,30 @@ export function MapPage({
   // Ephemeral per-mount viewport bounds & fly target trigger
   const [viewportBounds, setViewportBounds] = useState<BoundingBox | null>(null);
   const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState<boolean>(() => !hasSeenWelcomeModal());
+  const clearMapHoverRef = useRef<(() => void) | null>(null);
+  const boundaryAbortRef = useRef<AbortController | null>(null);
+  const navigate = useNavigate();
+
+  const clearHover = useCallback(() => {
+    clearMapHoverRef.current?.();
+  }, []);
+
+  const handleDismissWelcome = useCallback(() => {
+    markWelcomeModalSeen();
+    setIsWelcomeOpen(false);
+  }, []);
+
+  const handleOpenWelcome = useCallback(() => {
+    clearHover();
+    setIsWelcomeOpen(true);
+  }, [clearHover]);
+
+  const handleOpenMethodologyFromWelcome = useCallback(() => {
+    markWelcomeModalSeen();
+    setIsWelcomeOpen(false);
+    navigate('/methodology');
+  }, [navigate]);
 
   const selectedDa = useMemo(
     () =>
@@ -88,12 +121,44 @@ export function MapPage({
 
   const handleSelectSearchResult = useCallback(
     (item: SearchResultItem) => {
+      boundaryAbortRef.current?.abort();
+      boundaryAbortRef.current = null;
+
+      const isArea = Boolean(
+        item.geometry || (item.hasRealExtent && item.osmKind !== 'house' && item.osmType !== 'N')
+      );
+      const highlightId = `${item.id}-${Date.now()}`;
+
       setFlyTarget((prev) => ({
         center: [item.lon, item.lat],
-        bounds: item.bbox,
-        zoom: item.dauid ? 14.2 : 13.0,
+        bounds: isArea ? item.bbox : undefined,
+        zoom: item.dauid ? 14.2 : isArea ? 13.0 : 15.2,
         seq: (prev?.seq ?? 0) + 1,
       }));
+
+      setSearchHighlight({
+        id: highlightId,
+        label: item.label,
+        lat: item.lat,
+        lon: item.lon,
+        kind: isArea ? 'area' : 'point',
+        bbox: isArea ? item.bbox : undefined,
+        geometry: item.geometry,
+      });
+
+      // Upgrade area/street results from bbox to their exact OSM GeoJSON boundary when available
+      if (!item.geometry && item.osmType && item.osmType !== 'N' && item.osmId) {
+        const controller = new AbortController();
+        boundaryAbortRef.current = controller;
+        fetchOsmBoundaryGeometry(item.osmType, item.osmId, controller.signal).then((geom) => {
+          if (!geom || controller.signal.aborted) return;
+          setSearchHighlight((prev) =>
+            prev && prev.id === highlightId
+              ? { ...prev, kind: 'area', geometry: geom }
+              : prev
+          );
+        });
+      }
 
       if (item.dauid) {
         const matched = data.geojson.features.find((f) => f.properties.dauid === item.dauid);
@@ -108,16 +173,33 @@ export function MapPage({
       if (item.bbox) {
         setSearchBounds(item.bbox);
         setSearchAreaLabel(item.label);
+      } else {
+        setSearchBounds({
+          west: item.lon - 0.012,
+          south: item.lat - 0.009,
+          east: item.lon + 0.012,
+          north: item.lat + 0.009,
+        });
+        setSearchAreaLabel(item.label);
       }
     },
-    [data.geojson.features, setSelectedDauid, setSearchBounds, setSearchAreaLabel]
+    [
+      data.geojson.features,
+      setSelectedDauid,
+      setSearchBounds,
+      setSearchAreaLabel,
+      setSearchHighlight,
+    ]
   );
 
   const handleClearSearch = useCallback(() => {
+    boundaryAbortRef.current?.abort();
+    boundaryAbortRef.current = null;
     setSearchQuery('');
     setSearchBounds(null);
     setSearchAreaLabel(null);
-  }, [setSearchQuery, setSearchBounds, setSearchAreaLabel]);
+    setSearchHighlight(null);
+  }, [setSearchQuery, setSearchBounds, setSearchAreaLabel, setSearchHighlight]);
 
   const handleSelectRankedDa = useCallback(
     (feature: DAFeature) => {
@@ -149,6 +231,8 @@ export function MapPage({
         activeSearchLabel={searchAreaLabel}
         onSelectSearchResult={handleSelectSearchResult}
         onClearSearch={handleClearSearch}
+        onOpenWelcome={handleOpenWelcome}
+        onPointerEnter={clearHover}
       />
 
       <main className="flex-1 min-h-0 relative overflow-hidden">
@@ -171,6 +255,8 @@ export function MapPage({
           splitRightMetric={splitRightMetric}
           onChangeSplitLeft={setSplitLeftMetric}
           onChangeSplitRight={setSplitRightMetric}
+          searchHighlight={searchHighlight}
+          clearHoverRef={clearMapHoverRef}
         />
 
         <LayersDrawer
@@ -202,6 +288,7 @@ export function MapPage({
           lang={lang}
           t={t}
           scaleMax={data.scoreScale}
+          onPointerEnter={clearHover}
         />
 
         <SummaryPill
@@ -211,6 +298,7 @@ export function MapPage({
           lang={lang}
           t={t}
           scaleMax={data.scoreScale}
+          onPointerEnter={clearHover}
         />
 
         <DynamicLegend
@@ -223,6 +311,7 @@ export function MapPage({
           lang={lang}
           t={t}
           scaleMax={data.scoreScale}
+          onPointerEnter={clearHover}
         />
 
         <DaInspectorDrawer
@@ -236,8 +325,17 @@ export function MapPage({
           scaleMax={data.scoreScale}
           chartMode={inspectorChartMode}
           onChangeChartMode={setInspectorChartMode}
+          onPointerEnter={clearHover}
         />
       </main>
+
+      <WelcomeModal
+        open={isWelcomeOpen}
+        onDismiss={handleDismissWelcome}
+        onOpenMethodology={handleOpenMethodologyFromWelcome}
+        onClearHover={clearHover}
+        t={t}
+      />
     </div>
   );
 }

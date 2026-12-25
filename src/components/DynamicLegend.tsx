@@ -26,6 +26,7 @@ interface DynamicLegendProps {
   lang: Language;
   t: Translations;
   scaleMax: 1 | 100;
+  onPointerEnter?: () => void;
 }
 
 function RampBlock({
@@ -94,6 +95,7 @@ export function DynamicLegend({
   lang,
   t,
   scaleMax,
+  onPointerEnter,
 }: DynamicLegendProps) {
   const nanHex = theme === 'dark' ? NAN_HEX_DARK : NAN_HEX_LIGHT;
   const isCustomWeights = weights.pillar1 !== 50 || weights.pillar2 !== 50;
@@ -105,6 +107,7 @@ export function DynamicLegend({
   return (
     <div
       aria-label={t.legendTitle}
+      onPointerEnter={onPointerEnter}
       className="absolute bottom-7 right-3.5 z-20 w-[264px] max-w-[calc(100vw-28px)] rounded-xl border border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md shadow-lg px-3.5 py-3"
     >
       {splitView ? (

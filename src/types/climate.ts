@@ -1,4 +1,11 @@
-import type { Feature, FeatureCollection, MultiPolygon, Polygon } from 'geojson';
+import type {
+  Feature,
+  FeatureCollection,
+  LineString,
+  MultiLineString,
+  MultiPolygon,
+  Polygon,
+} from 'geojson';
 
 export type Language = 'en' | 'fr';
 export type ThemeMode = 'light' | 'dark';
@@ -73,6 +80,8 @@ export interface BoundingBox {
   north: number;
 }
 
+export type SearchGeometry = Polygon | MultiPolygon | LineString | MultiLineString;
+
 export interface SearchResultItem {
   id: string;
   label: string;
@@ -80,8 +89,23 @@ export interface SearchResultItem {
   lat: number;
   lon: number;
   bbox?: BoundingBox;
+  hasRealExtent?: boolean;
+  osmType?: 'N' | 'W' | 'R';
+  osmId?: number;
+  osmKind?: string;
+  geometry?: SearchGeometry;
   dauid?: string;
   source: 'local-da' | 'photon' | 'nominatim';
+}
+
+export interface SearchHighlight {
+  id: string;
+  label: string;
+  lat: number;
+  lon: number;
+  kind: 'point' | 'area';
+  bbox?: BoundingBox;
+  geometry?: SearchGeometry;
 }
 
 export interface MapViewState {

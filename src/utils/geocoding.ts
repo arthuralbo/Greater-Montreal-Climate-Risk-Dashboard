@@ -1,4 +1,4 @@
-import type { BoundingBox, DAFeature, SearchResultItem } from '../types/climate';
+import type { BoundingBox, DAFeature, SearchGeometry, SearchResultItem } from '../types/climate';
 import { getFeatureBounds, getFeatureCenter } from './scoring';
 
 // Greater Montreal (CMA 462) strict bounding box: west, south, east, north
@@ -16,6 +16,57 @@ function isInsideMontrealBbox(lon: number, lat: number): boolean {
     lat >= MONTREAL_BBOX.south &&
     lat <= MONTREAL_BBOX.north
   );
+}
+
+function normalizeOsmType(raw: unknown): 'N' | 'W' | 'R' | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const upper = raw.trim().toUpperCase();
+  if (upper === 'N' || upper === 'NODE') return 'N';
+  if (upper === 'W' || upper === 'WAY') return 'W';
+  if (upper === 'R' || upper === 'RELATION') return 'R';
+  return undefined;
+}
+
+function extractSearchGeometry(raw: unknown): SearchGeometry | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g = raw as { type?: string; coordinates?: unknown };
+  if (
+    (g.type === 'Polygon' ||
+      g.type === 'MultiPolygon' ||
+      g.type === 'LineString' ||
+      g.type === 'MultiLineString') &&
+    Array.isArray(g.coordinates)
+  ) {
+    return g as SearchGeometry;
+  }
+  return undefined;
+}
+
+/**
+ * Fetches the exact OSM GeoJSON boundary (polygon/street line) for a Photon/Nominatim result
+ * so searched neighborhoods, boroughs, cities, parks, or streets show their true outline on the map.
+ */
+export async function fetchOsmBoundaryGeometry(
+  osmType: 'N' | 'W' | 'R',
+  osmId: number,
+  signal?: AbortSignal
+): Promise<SearchGeometry | null> {
+  if (osmType === 'N' || !Number.isFinite(osmId)) return null;
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/lookup');
+    url.searchParams.set('osm_ids', `${osmType}${osmId}`);
+    url.searchParams.set('format', 'geojson');
+    url.searchParams.set('polygon_geojson', '1');
+    url.searchParams.set('polygon_threshold', '0.0002');
+
+    const res = await fetch(url.toString(), { signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const first = Array.isArray(data?.features) ? data.features[0] : null;
+    return extractSearchGeometry(first?.geometry) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -42,10 +93,14 @@ export async function searchGreaterMontreal(
       localMatches.push({
         id: `da-${dauid}`,
         label: label ? `${dauid} · ${label}` : `DA ${dauid}`,
-        sublabel: label ? 'Dissemination Area (Greater Montreal)' : `Greater Montreal · Pop. ${f.properties.pop_total ?? 'NaN'}`,
+        sublabel: label
+          ? 'Dissemination Area (Greater Montreal)'
+          : `Greater Montreal · Pop. ${f.properties.pop_total ?? 'NaN'}`,
         lat,
         lon,
         bbox,
+        hasRealExtent: true,
+        geometry: f.geometry,
         dauid,
         source: 'local-da',
       });
@@ -74,44 +129,58 @@ export async function searchGreaterMontreal(
       const data = await res.json();
       if (Array.isArray(data?.features)) {
         remoteMatches = data.features
-          .map((item: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, unknown> }, idx: number): SearchResultItem | null => {
-            const coords = item.geometry?.coordinates;
-            if (!coords || coords.length < 2) return null;
-            const [lon, lat] = coords;
-            if (!isInsideMontrealBbox(lon, lat)) return null;
+          .map(
+            (
+              item: { geometry?: { coordinates?: [number, number] }; properties?: Record<string, unknown> },
+              idx: number
+            ): SearchResultItem | null => {
+              const coords = item.geometry?.coordinates;
+              if (!coords || coords.length < 2) return null;
+              const [lon, lat] = coords;
+              if (!isInsideMontrealBbox(lon, lat)) return null;
 
-            const p = item.properties ?? {};
-            const name = String(p.name || p.street || p.city || trimmed);
-            const parts = [p.housenumber && p.street ? `${p.housenumber} ${p.street}` : p.street, p.district, p.city, p.state]
-              .filter(Boolean)
-              .map(String)
-              .filter((v, i, arr) => v !== name && arr.indexOf(v) === i);
+              const p = item.properties ?? {};
+              const streetAddr = p.housenumber && p.street ? `${p.housenumber} ${p.street}` : null;
+              const name = String(p.name || streetAddr || p.street || p.city || trimmed);
+              const parts = [streetAddr, p.street, p.district, p.city, p.state]
+                .filter(Boolean)
+                .map(String)
+                .filter((v, i, arr) => v !== name && arr.indexOf(v) === i);
 
-            const extent = Array.isArray(p.extent) && p.extent.length === 4 ? (p.extent as number[]) : null;
-            const bbox: BoundingBox | undefined = extent
-              ? {
-                  west: Math.min(extent[0], extent[2]),
-                  south: Math.min(extent[1], extent[3]),
-                  east: Math.max(extent[0], extent[2]),
-                  north: Math.max(extent[1], extent[3]),
-                }
-              : {
-                  west: lon - 0.015,
-                  south: lat - 0.012,
-                  east: lon + 0.015,
-                  north: lat + 0.012,
-                };
+              const extent = Array.isArray(p.extent) && p.extent.length === 4 ? (p.extent as number[]) : null;
+              const hasRealExtent = Boolean(
+                extent &&
+                  Math.abs(extent[2] - extent[0]) > 0.0002 &&
+                  Math.abs(extent[3] - extent[1]) > 0.0002
+              );
+              const bbox: BoundingBox | undefined = extent
+                ? {
+                    west: Math.min(extent[0], extent[2]),
+                    south: Math.min(extent[1], extent[3]),
+                    east: Math.max(extent[0], extent[2]),
+                    north: Math.max(extent[1], extent[3]),
+                  }
+                : undefined;
 
-            return {
-              id: `photon-${idx}-${lon.toFixed(4)}-${lat.toFixed(4)}`,
-              label: name,
-              sublabel: parts.join(', ') || 'Greater Montreal, QC',
-              lat,
-              lon,
-              bbox,
-              source: 'photon',
-            };
-          })
+              const osmType = normalizeOsmType(p.osm_type);
+              const osmId = typeof p.osm_id === 'number' ? p.osm_id : Number(p.osm_id) || undefined;
+              const osmKind = typeof p.type === 'string' ? p.type : undefined;
+
+              return {
+                id: `photon-${idx}-${lon.toFixed(4)}-${lat.toFixed(4)}`,
+                label: name,
+                sublabel: parts.join(', ') || 'Greater Montreal, QC',
+                lat,
+                lon,
+                bbox,
+                hasRealExtent,
+                osmType,
+                osmId,
+                osmKind,
+                source: 'photon',
+              };
+            }
+          )
           .filter((x: SearchResultItem | null): x is SearchResultItem => x !== null);
       }
     }
@@ -121,6 +190,8 @@ export async function searchGreaterMontreal(
     try {
       const nomUrl = new URL('https://nominatim.openstreetmap.org/search');
       nomUrl.searchParams.set('format', 'json');
+      nomUrl.searchParams.set('polygon_geojson', '1');
+      nomUrl.searchParams.set('polygon_threshold', '0.0002');
       nomUrl.searchParams.set('q', trimmed);
       nomUrl.searchParams.set(
         'viewbox',
@@ -140,12 +211,18 @@ export async function searchGreaterMontreal(
               if (!Number.isFinite(lat) || !Number.isFinite(lon) || !isInsideMontrealBbox(lon, lat)) {
                 return null;
               }
-              const bb = Array.isArray(item.boundingbox) && item.boundingbox.length === 4
-                ? (item.boundingbox as string[]).map(Number)
-                : null;
-              const bbox: BoundingBox = bb
+              const bb =
+                Array.isArray(item.boundingbox) && item.boundingbox.length === 4
+                  ? (item.boundingbox as string[]).map(Number)
+                  : null;
+              const bbox: BoundingBox | undefined = bb
                 ? { south: bb[0], north: bb[1], west: bb[2], east: bb[3] }
-                : { west: lon - 0.015, south: lat - 0.012, east: lon + 0.015, north: lat + 0.012 };
+                : undefined;
+              const hasRealExtent = Boolean(
+                bbox &&
+                  Math.abs(bbox.east - bbox.west) > 0.0005 &&
+                  Math.abs(bbox.north - bbox.south) > 0.0005
+              );
 
               const displayName = String(item.display_name || trimmed);
               const [first, ...rest] = displayName.split(',').map((s) => s.trim());
@@ -157,6 +234,11 @@ export async function searchGreaterMontreal(
                 lat,
                 lon,
                 bbox,
+                hasRealExtent,
+                osmType: normalizeOsmType(item.osm_type),
+                osmId: typeof item.osm_id === 'number' ? item.osm_id : Number(item.osm_id) || undefined,
+                osmKind: typeof item.type === 'string' ? item.type : undefined,
+                geometry: extractSearchGeometry(item.geojson),
                 source: 'nominatim',
               };
             })

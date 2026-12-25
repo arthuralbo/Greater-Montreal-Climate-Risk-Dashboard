@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import { TopBar } from '../components/TopBar';
+import { WelcomeModal, markWelcomeModalSeen } from '../components/WelcomeModal';
 import { useDashboardState } from '../context/DashboardStateContext';
 import type { Language, ThemeMode } from '../types/climate';
 import { ICFU_DONNEES_QUEBEC_URL, INDICATOR_TABLE_META, type Translations } from '../i18n/translations';
@@ -59,6 +60,8 @@ export function MethodologyPage({
   t,
 }: MethodologyPageProps) {
   const { methodologyScrollY, setMethodologyScrollY } = useDashboardState();
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState(false);
+  const navigate = useNavigate();
   const m = t.methodology;
   const s = m.sections;
   const nanSwatch = theme === 'dark' ? NAN_HEX_DARK : NAN_HEX_LIGHT;
@@ -97,6 +100,7 @@ export function MethodologyPage({
         theme={theme}
         onToggleTheme={onToggleTheme}
         t={t}
+        onOpenWelcome={() => setIsWelcomeOpen(true)}
       />
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-5 sm:px-8 py-12 lg:py-16">
@@ -407,6 +411,24 @@ export function MethodologyPage({
           </article>
         </div>
       </main>
+
+      <WelcomeModal
+        open={isWelcomeOpen}
+        onDismiss={() => {
+          markWelcomeModalSeen();
+          setIsWelcomeOpen(false);
+        }}
+        onExploreMap={() => {
+          markWelcomeModalSeen();
+          setIsWelcomeOpen(false);
+          navigate('/');
+        }}
+        onOpenMethodology={() => {
+          markWelcomeModalSeen();
+          setIsWelcomeOpen(false);
+        }}
+        t={t}
+      />
     </div>
   );
 }

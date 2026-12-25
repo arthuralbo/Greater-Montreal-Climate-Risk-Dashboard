@@ -43,6 +43,7 @@ interface DaInspectorDrawerProps {
   scaleMax: 1 | 100;
   chartMode: 'bar' | 'radar';
   onChangeChartMode: (mode: 'bar' | 'radar') => void;
+  onPointerEnter?: () => void;
 }
 
 const SHORT_AXIS_LABELS: Record<Language, Record<MetricKey, string>> = {
@@ -87,6 +88,7 @@ export function DaInspectorDrawer({
   scaleMax,
   chartMode,
   onChangeChartMode,
+  onPointerEnter,
 }: DaInspectorDrawerProps) {
 
   const pillarChartData = useMemo(() => {
@@ -155,6 +157,7 @@ export function DaInspectorDrawer({
   return (
     <aside
       aria-label={t.inspectorTitle}
+      onPointerEnter={onPointerEnter}
       className="fixed top-14 right-0 bottom-0 z-30 w-full sm:w-[420px] border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F141F] shadow-2xl flex flex-col"
     >
       {/* Header */}

@@ -10,6 +10,7 @@ interface SummaryPillProps {
   lang: Language;
   t: Translations;
   scaleMax: 1 | 100;
+  onPointerEnter?: () => void;
 }
 
 const PILLAR_KEYS: MetricKey[] = [
@@ -18,11 +19,22 @@ const PILLAR_KEYS: MetricKey[] = [
   'PILLAR2_SOCIO_VULNERABILITY',
 ];
 
-export function SummaryPill({ open, onToggle, summary, lang, t, scaleMax }: SummaryPillProps) {
+export function SummaryPill({
+  open,
+  onToggle,
+  summary,
+  lang,
+  t,
+  scaleMax,
+  onPointerEnter,
+}: SummaryPillProps) {
   const numLocale = lang === 'fr' ? 'fr-CA' : 'en-CA';
 
   return (
-    <div className="absolute bottom-3.5 left-3.5 z-20 max-w-[calc(100vw-28px)]">
+    <div
+      onPointerEnter={onPointerEnter}
+      className="absolute bottom-3.5 left-3.5 z-20 max-w-[calc(100vw-28px)]"
+    >
       {open && (
         <div className="mb-2 w-[332px] max-w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white/97 dark:bg-[#111827]/97 backdrop-blur-md shadow-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">

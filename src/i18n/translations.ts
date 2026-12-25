@@ -77,6 +77,19 @@ export interface Translations {
   mockBannerNote: string;
   layers: Record<LayerId, { label: string; shortLabel: string; description: string }>;
   riskCategories: Record<string, string>;
+  welcome: {
+    infoButtonLabel: string;
+    title: string;
+    subtitleBadge: string;
+    whyLabel: string;
+    whyBody: string;
+    whatLabel: string;
+    whatBody: string;
+    howLabel: string;
+    howBody: string;
+    primaryCta: string;
+    secondaryCta: string;
+  };
   methodology: {
     kicker: string;
     title: string;
@@ -289,6 +302,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Priority 1: Acute Compound Risk (High Hazard + High Vulnerability)',
       'Social Priority (High Deprivation, Moderate Physical Exposure)':
         'Social Priority (High Deprivation, Moderate Physical Exposure)',
+    },
+    welcome: {
+      infoButtonLabel: 'About this app',
+      title: 'Greater Montréal Climate Risk Dashboard',
+      subtitleBadge: 'Montréal CMA (462) · 6,574 Dissemination Areas',
+      whyLabel: 'Why',
+      whyBody:
+        "Urban heat and vulnerability don't hit every neighbourhood equally—pinpoint where climate exposure and social need overlap.",
+      whatLabel: 'What',
+      whatBody:
+        'A normalized 0–100 composite scorecard combining environmental variables and StatCan socio-demographic indicators.',
+      howLabel: 'How',
+      howBody:
+        'Click any neighbourhood or look up any address to inspect its metrics, switch layers or compare side-by-side, and adjust index weights in the Layers drawer.',
+      primaryCta: 'Explore the Map',
+      secondaryCta: 'Methodology & Data',
     },
     methodology: {
       kicker: 'Technical Documentation · CMA 462',
@@ -527,6 +556,22 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Priorité 1 : Risque cumulatif aigu (aléa élevé + vulnérabilité élevée)',
       'Social Priority (High Deprivation, Moderate Physical Exposure)':
         'Priorité sociale (défavorisation élevée, exposition physique modérée)',
+    },
+    welcome: {
+      infoButtonLabel: 'À propos de cette application',
+      title: 'Indice de risque climatique du Grand Montréal',
+      subtitleBadge: 'RMR de Montréal (462) · 6 574 aires de diffusion',
+      whyLabel: 'Le pourquoi',
+      whyBody:
+        "La chaleur urbaine et la vulnérabilité ne touchent pas tous les quartiers également : repérez où l'exposition climatique et les besoins sociaux se croisent.",
+      whatLabel: "Ce que c'est",
+      whatBody:
+        'Un score composite normalisé (0–100) combinant les données environnementales et les indicateurs sociodémographiques de StatCan.',
+      howLabel: "Comment l'explorer",
+      howBody:
+        'Cliquez sur un quartier ou recherchez une adresse pour consulter ses indicateurs, changez de couche ou comparez côte à côte, et ajustez les pondérations dans le tiroir Couches.',
+      primaryCta: 'Explorer la carte',
+      secondaryCta: 'Méthodologie et données',
     },
     methodology: {
       kicker: 'Documentation technique · RMR 462',

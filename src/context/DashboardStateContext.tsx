@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import type {
   BoundingBox,
   LayerId,
+  SearchHighlight,
   SplitEnvMetric,
   SplitHousingMetric,
   WeightConfig,
@@ -59,6 +60,10 @@ export interface DashboardStateContextValue {
   setSearchBounds: (b: BoundingBox | null) => void;
   searchAreaLabel: string | null;
   setSearchAreaLabel: (label: string | null) => void;
+  searchHighlight: SearchHighlight | null;
+  setSearchHighlight: (
+    h: SearchHighlight | null | ((prev: SearchHighlight | null) => SearchHighlight | null)
+  ) => void;
   savedCamera: SavedCamera;
   setSavedCamera: (cam: SavedCamera) => void;
 
@@ -89,6 +94,7 @@ export function DashboardStateProvider({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchBounds, setSearchBounds] = useState<BoundingBox | null>(null);
   const [searchAreaLabel, setSearchAreaLabel] = useState<string | null>(null);
+  const [searchHighlight, setSearchHighlight] = useState<SearchHighlight | null>(null);
   const [savedCamera, setSavedCamera] = useState<SavedCamera>(DEFAULT_MONTREAL_CAMERA);
 
   const [methodologyScrollY, setMethodologyScrollY] = useState(0);
@@ -123,6 +129,8 @@ export function DashboardStateProvider({ children }: { children: ReactNode }) {
       setSearchBounds,
       searchAreaLabel,
       setSearchAreaLabel,
+      searchHighlight,
+      setSearchHighlight,
       savedCamera,
       setSavedCamera,
       methodologyScrollY,
@@ -143,6 +151,7 @@ export function DashboardStateProvider({ children }: { children: ReactNode }) {
       searchQuery,
       searchBounds,
       searchAreaLabel,
+      searchHighlight,
       savedCamera,
       methodologyScrollY,
     ]

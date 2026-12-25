@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, BookOpen, Loader2, MapPin, Moon, Search, Sun, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Info, Loader2, MapPin, Moon, Search, Sun, X } from 'lucide-react';
 import type { DAFeature, Language, SearchResultItem, ThemeMode } from '../types/climate';
 import type { Translations } from '../i18n/translations';
 import { searchGreaterMontreal } from '../utils/geocoding';
@@ -18,6 +18,8 @@ interface TopBarProps {
   activeSearchLabel?: string | null;
   onSelectSearchResult?: (item: SearchResultItem) => void;
   onClearSearch?: () => void;
+  onOpenWelcome?: () => void;
+  onPointerEnter?: () => void;
 }
 
 export function TopBar({
@@ -33,6 +35,8 @@ export function TopBar({
   activeSearchLabel,
   onSelectSearchResult,
   onClearSearch,
+  onOpenWelcome,
+  onPointerEnter,
 }: TopBarProps) {
   const [internalQuery, setInternalQuery] = useState('');
   const query = searchQuery !== undefined ? searchQuery : internalQuery;
@@ -108,7 +112,10 @@ export function TopBar({
   };
 
   return (
-    <header className="h-14 w-full shrink-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-md px-4 lg:px-5 flex items-center justify-between gap-4">
+    <header
+      onPointerEnter={onPointerEnter}
+      className="h-14 w-full shrink-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0B0F17]/95 backdrop-blur-md px-4 lg:px-5 flex items-center justify-between gap-4"
+    >
       {/* Brand / Title */}
       <Link
         to="/"
@@ -157,7 +164,10 @@ export function TopBar({
           </div>
 
           {openDropdown && query.trim().length >= 2 && (
-            <div className="absolute left-0 right-0 top-11 z-40 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] shadow-lg overflow-hidden">
+            <div
+              onPointerEnter={onPointerEnter}
+              className="absolute left-0 right-0 top-11 z-40 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111827] shadow-lg overflow-hidden"
+            >
               {results.length === 0 && !searching ? (
                 <div className="px-3.5 py-3 text-xs text-slate-500 dark:text-slate-400">
                   {t.searchNoResults}
@@ -254,6 +264,22 @@ export function TopBar({
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
+
+        {/* About / Welcome Modal Reopen Button */}
+        {onOpenWelcome && (
+          <button
+            type="button"
+            onClick={() => {
+              onPointerEnter?.();
+              onOpenWelcome();
+            }}
+            title={t.welcome.infoButtonLabel}
+            aria-label={t.welcome.infoButtonLabel}
+            className="h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-[#111827] text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+          >
+            <Info className="w-4 h-4" />
+          </button>
+        )}
       </div>
     </header>
   );

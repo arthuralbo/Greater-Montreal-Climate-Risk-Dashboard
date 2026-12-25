@@ -49,6 +49,7 @@ interface LayersDrawerProps {
   lang: Language;
   t: Translations;
   scaleMax: 1 | 100;
+  onPointerEnter?: () => void;
 }
 
 export function LayersDrawer({
@@ -74,6 +75,7 @@ export function LayersDrawer({
   lang,
   t,
   scaleMax,
+  onPointerEnter,
 }: LayersDrawerProps) {
   const isCustomWeights = weights.pillar1 !== 50 || weights.pillar2 !== 50;
 
@@ -107,7 +109,7 @@ export function LayersDrawer({
   if (!open) {
     if (splitView) {
       return (
-        <div className="absolute top-3.5 left-3.5 z-20">
+        <div onPointerEnter={onPointerEnter} className="absolute top-3.5 left-3.5 z-20">
           <button
             type="button"
             onClick={onToggleOpen}
@@ -122,7 +124,7 @@ export function LayersDrawer({
     }
 
     return (
-      <div className="absolute top-3.5 left-3.5 z-20">
+      <div onPointerEnter={onPointerEnter} className="absolute top-3.5 left-3.5 z-20">
         <button
           type="button"
           onClick={onToggleOpen}
@@ -144,6 +146,7 @@ export function LayersDrawer({
   return (
     <aside
       aria-label={t.layersDrawerTitle}
+      onPointerEnter={onPointerEnter}
       className="absolute top-3.5 left-3.5 bottom-16 z-20 w-[332px] max-w-[calc(100vw-28px)] flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white/97 dark:bg-[#111827]/97 backdrop-blur-md shadow-xl overflow-hidden"
     >
       {/* Drawer Header */}

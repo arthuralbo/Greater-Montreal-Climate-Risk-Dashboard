@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
@@ -12,6 +12,7 @@ import type {
   Language,
   LayerId,
   MetricKey,
+  SearchHighlight,
   SplitEnvMetric,
   SplitHousingMetric,
   ThemeMode,
@@ -40,6 +41,108 @@ export interface FlyTarget {
   seq: number;
 }
 
+function buildSearchOutlineGeoJson(highlight: SearchHighlight | null) {
+  if (!highlight) return null;
+  if (highlight.geometry) {
+    return {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          properties: { label: highlight.label },
+          geometry: highlight.geometry,
+        },
+      ],
+    };
+  }
+  if (highlight.kind === 'area' && highlight.bbox) {
+    const { west, south, east, north } = highlight.bbox;
+    return {
+      type: 'FeatureCollection' as const,
+      features: [
+        {
+          type: 'Feature' as const,
+          properties: { label: highlight.label },
+          geometry: {
+            type: 'Polygon' as const,
+            coordinates: [
+              [
+                [west, south],
+                [east, south],
+                [east, north],
+                [west, north],
+                [west, south],
+              ],
+            ],
+          },
+        },
+      ],
+    };
+  }
+  return null;
+}
+
+function createPinMarkerElement(label: string, theme: ThemeMode): HTMLDivElement {
+  const wrapper = document.createElement('div');
+  wrapper.style.pointerEvents = 'none';
+  wrapper.style.display = 'flex';
+  wrapper.style.flexDirection = 'column';
+  wrapper.style.alignItems = 'center';
+
+  const pill = document.createElement('div');
+  pill.textContent = label;
+  pill.style.maxWidth = '190px';
+  pill.style.overflow = 'hidden';
+  pill.style.textOverflow = 'ellipsis';
+  pill.style.whiteSpace = 'nowrap';
+  pill.style.fontSize = '11px';
+  pill.style.fontWeight = '600';
+  pill.style.lineHeight = '1.2';
+  pill.style.padding = '3px 8px';
+  pill.style.borderRadius = '9999px';
+  pill.style.marginBottom = '4px';
+  pill.style.boxShadow = '0 2px 8px rgba(15, 23, 42, 0.22)';
+  if (theme === 'dark') {
+    pill.style.background = 'rgba(17, 24, 39, 0.94)';
+    pill.style.color = '#f8fafc';
+    pill.style.border = '1px solid rgba(45, 212, 191, 0.55)';
+  } else {
+    pill.style.background = 'rgba(255, 255, 255, 0.96)';
+    pill.style.color = '#0f172a';
+    pill.style.border = '1px solid rgba(15, 118, 110, 0.45)';
+  }
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '34');
+  svg.setAttribute('viewBox', '0 0 28 34');
+  svg.style.display = 'block';
+  svg.style.filter = 'drop-shadow(0 2px 5px rgba(15, 23, 42, 0.35))';
+
+  const path = document.createElementNS(svgNS, 'path');
+  path.setAttribute(
+    'd',
+    'M14 1.5C7.1 1.5 1.5 7.1 1.5 14c0 8.6 10.6 17.5 11.8 18.5a1.1 1.1 0 0 0 1.4 0C15.9 31.5 26.5 22.6 26.5 14 26.5 7.1 20.9 1.5 14 1.5Z'
+  );
+  path.setAttribute('fill', theme === 'dark' ? '#14b8a6' : '#0f766e');
+  path.setAttribute('stroke', theme === 'dark' ? '#0f172a' : '#ffffff');
+  path.setAttribute('stroke-width', '2.2');
+
+  const dot = document.createElementNS(svgNS, 'circle');
+  dot.setAttribute('cx', '14');
+  dot.setAttribute('cy', '13.5');
+  dot.setAttribute('r', '4.2');
+  dot.setAttribute('fill', '#ffffff');
+
+  svg.appendChild(path);
+  svg.appendChild(dot);
+
+  wrapper.appendChild(pill);
+  wrapper.appendChild(svg);
+  return wrapper;
+}
+
 interface SingleMapPaneProps {
   paneId: string;
   geojson: DAFeatureCollection;
@@ -52,6 +155,7 @@ interface SingleMapPaneProps {
   selectedDauid: string | null;
   hoveredDauid: string | null;
   onHoverDa: (info: { feature: DAFeature | null; x: number; y: number; paneId: string }) => void;
+  onClearHover: () => void;
   onSelectDa: (feature: DAFeature) => void;
   flyTarget: FlyTarget | null;
   initialCamera: SavedCamera;
@@ -60,6 +164,7 @@ interface SingleMapPaneProps {
   externalCamera?: { center: [number, number]; zoom: number; bearing: number; pitch: number; sourceId: string } | null;
   onCameraMove?: (cam: { center: [number, number]; zoom: number; bearing: number; pitch: number; sourceId: string }) => void;
   showNavControls?: boolean;
+  searchHighlight?: SearchHighlight | null;
 }
 
 function SingleMapPane({
@@ -72,6 +177,7 @@ function SingleMapPane({
   selectedDauid,
   hoveredDauid,
   onHoverDa,
+  onClearHover,
   onSelectDa,
   flyTarget,
   initialCamera,
@@ -80,10 +186,12 @@ function SingleMapPane({
   externalCamera,
   onCameraMove,
   showNavControls = true,
+  searchHighlight,
 }: SingleMapPaneProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const overlayRef = useRef<MapboxOverlay | null>(null);
+  const searchMarkerRef = useRef<maplibregl.Marker | null>(null);
   const currentThemeRef = useRef<ThemeMode>(theme);
   const initialCameraRef = useRef<SavedCamera>(initialCamera);
   const isSyncingRef = useRef(false);
@@ -92,6 +200,8 @@ function SingleMapPane({
 
   const onHoverRef = useRef(onHoverDa);
   onHoverRef.current = onHoverDa;
+  const onClearHoverRef = useRef(onClearHover);
+  onClearHoverRef.current = onClearHover;
   const onSelectRef = useRef(onSelectDa);
   onSelectRef.current = onSelectDa;
   const onBoundsRef = useRef(onViewportBoundsChange);
@@ -178,6 +288,28 @@ function SingleMapPane({
       });
     });
 
+    const handleCanvasLeave = () => {
+      if (containerRef.current) {
+        containerRef.current.style.cursor = 'grab';
+      }
+      onClearHoverRef.current();
+    };
+
+    const handleControlPointerOver = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.maplibregl-ctrl')) {
+        handleCanvasLeave();
+      }
+    };
+
+    const canvas = map.getCanvas();
+    const canvasContainer = map.getCanvasContainer();
+    canvas.addEventListener('pointerleave', handleCanvasLeave);
+    canvas.addEventListener('mouseleave', handleCanvasLeave);
+    canvasContainer.addEventListener('pointerleave', handleCanvasLeave);
+    canvasContainer.addEventListener('mouseleave', handleCanvasLeave);
+    container.addEventListener('pointerover', handleControlPointerOver);
+
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
     });
@@ -185,6 +317,11 @@ function SingleMapPane({
 
     return () => {
       cancelled = true;
+      canvas.removeEventListener('pointerleave', handleCanvasLeave);
+      canvas.removeEventListener('mouseleave', handleCanvasLeave);
+      canvasContainer.removeEventListener('pointerleave', handleCanvasLeave);
+      canvasContainer.removeEventListener('mouseleave', handleCanvasLeave);
+      container.removeEventListener('pointerover', handleControlPointerOver);
       if (onSaveCameraRef.current) {
         const c = map.getCenter();
         onSaveCameraRef.current({
@@ -195,12 +332,36 @@ function SingleMapPane({
         });
       }
       resizeObserver.disconnect();
+      searchMarkerRef.current?.remove();
+      searchMarkerRef.current = null;
       setOverlayReady(false);
       map.remove();
       mapRef.current = null;
       overlayRef.current = null;
     };
   }, [paneId, showNavControls]);
+
+  // Render searched location pin marker on the map
+  useEffect(() => {
+    const map = mapRef.current;
+    searchMarkerRef.current?.remove();
+    searchMarkerRef.current = null;
+
+    if (!map || !searchHighlight) return;
+
+    const el = createPinMarkerElement(searchHighlight.label, theme);
+    const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat([searchHighlight.lon, searchHighlight.lat])
+      .addTo(map);
+    searchMarkerRef.current = marker;
+
+    return () => {
+      marker.remove();
+      if (searchMarkerRef.current === marker) {
+        searchMarkerRef.current = null;
+      }
+    };
+  }, [searchHighlight, theme, overlayReady]);
 
   // Switch Carto Positron / Dark Matter basemap when theme toggles
   useEffect(() => {
@@ -267,7 +428,7 @@ function SingleMapPane({
     const layer = new GeoJsonLayer<DAFeature['properties']>({
       id: `cma462-da-layer-${paneId}`,
       data: geojson,
-      opacity: 0.75,
+      opacity: 0.5,
       pickable: true,
       stroked: true,
       filled: true,
@@ -313,7 +474,57 @@ function SingleMapPane({
       },
     });
 
-    overlay.setProps({ layers: [layer] });
+    const layers = [layer];
+
+    const searchOutlineData = buildSearchOutlineGeoJson(searchHighlight ?? null);
+    if (searchOutlineData) {
+      const haloColor: [number, number, number, number] =
+        theme === 'dark' ? [15, 23, 42, 225] : [255, 255, 255, 235];
+      const outlineColor: [number, number, number, number] =
+        theme === 'dark' ? [45, 212, 191, 255] : [15, 118, 110, 255];
+      const tintFill: [number, number, number, number] =
+        theme === 'dark' ? [45, 212, 191, 26] : [15, 118, 110, 20];
+
+      layers.push(
+        new GeoJsonLayer({
+          id: `search-area-halo-${paneId}`,
+          data: searchOutlineData,
+          pickable: false,
+          filled: true,
+          stroked: true,
+          extruded: false,
+          lineWidthUnits: 'pixels',
+          lineWidthMinPixels: 5,
+          getFillColor: tintFill,
+          getLineColor: haloColor,
+          getLineWidth: 5,
+          updateTriggers: {
+            getFillColor: [theme],
+            getLineColor: [theme],
+          },
+        }) as unknown as GeoJsonLayer<DAFeature['properties']>
+      );
+
+      layers.push(
+        new GeoJsonLayer({
+          id: `search-area-outline-${paneId}`,
+          data: searchOutlineData,
+          pickable: false,
+          filled: false,
+          stroked: true,
+          extruded: false,
+          lineWidthUnits: 'pixels',
+          lineWidthMinPixels: 2.5,
+          getLineColor: outlineColor,
+          getLineWidth: 2.5,
+          updateTriggers: {
+            getLineColor: [theme],
+          },
+        }) as unknown as GeoJsonLayer<DAFeature['properties']>
+      );
+    }
+
+    overlay.setProps({ layers });
   }, [
     geojson,
     activeLayer,
@@ -324,9 +535,17 @@ function SingleMapPane({
     hoveredDauid,
     paneId,
     overlayReady,
+    searchHighlight,
   ]);
 
-  return <div ref={containerRef} className="relative w-full h-full" />;
+  return (
+    <div
+      ref={containerRef}
+      onPointerLeave={onClearHover}
+      onMouseLeave={onClearHover}
+      className="relative w-full h-full"
+    />
+  );
 }
 
 export interface MapViewportProps {
@@ -348,6 +567,8 @@ export interface MapViewportProps {
   splitRightMetric: SplitHousingMetric;
   onChangeSplitLeft: (m: SplitEnvMetric) => void;
   onChangeSplitRight: (m: SplitHousingMetric) => void;
+  searchHighlight?: SearchHighlight | null;
+  clearHoverRef?: MutableRefObject<(() => void) | null>;
 }
 
 export function MapViewport({
@@ -369,6 +590,8 @@ export function MapViewport({
   splitRightMetric,
   onChangeSplitLeft,
   onChangeSplitRight,
+  searchHighlight,
+  clearHoverRef,
 }: MapViewportProps) {
   const [hoverInfo, setHoverInfo] = useState<{
     feature: DAFeature | null;
@@ -384,6 +607,24 @@ export function MapViewport({
     pitch: number;
     sourceId: string;
   } | null>(null);
+
+  const clearHover = useCallback(() => {
+    setHoverInfo((prev) => (prev.feature ? { feature: null, x: 0, y: 0, paneId: prev.paneId } : prev));
+  }, []);
+
+  useEffect(() => {
+    if (!clearHoverRef) return;
+    clearHoverRef.current = clearHover;
+    return () => {
+      if (clearHoverRef.current === clearHover) {
+        clearHoverRef.current = null;
+      }
+    };
+  }, [clearHoverRef, clearHover]);
+
+  useEffect(() => {
+    clearHover();
+  }, [splitView, clearHover]);
 
   const handleHover = useCallback(
     (info: { feature: DAFeature | null; x: number; y: number; paneId: string }) => {
@@ -479,7 +720,11 @@ export function MapViewport({
 
   if (!splitView) {
     return (
-      <div className="w-full h-full relative">
+      <div
+        className="w-full h-full relative"
+        onPointerLeave={clearHover}
+        onMouseLeave={clearHover}
+      >
         <SingleMapPane
           paneId="main"
           geojson={geojson}
@@ -492,12 +737,14 @@ export function MapViewport({
           selectedDauid={selectedDauid}
           hoveredDauid={hoveredDauid}
           onHoverDa={handleHover}
+          onClearHover={clearHover}
           onSelectDa={onSelectDa}
           flyTarget={flyTarget}
           initialCamera={initialCamera}
           onSaveCamera={onSaveCamera}
           onViewportBoundsChange={onViewportBoundsChange}
           showNavControls
+          searchHighlight={searchHighlight}
         />
         {renderTooltip()}
       </div>
@@ -505,7 +752,11 @@ export function MapViewport({
   }
 
   return (
-    <div className="w-full h-full grid grid-cols-1 md:grid-cols-2 relative">
+    <div
+      className="w-full h-full grid grid-cols-1 md:grid-cols-2 relative"
+      onPointerLeave={clearHover}
+      onMouseLeave={clearHover}
+    >
       {/* Left Split Pane: Environmental Exposure */}
       <div className="relative w-full h-full min-h-0 border-b md:border-b-0 md:border-r border-slate-300 dark:border-slate-700">
         <SingleMapPane
@@ -520,6 +771,7 @@ export function MapViewport({
           selectedDauid={selectedDauid}
           hoveredDauid={hoveredDauid}
           onHoverDa={handleHover}
+          onClearHover={clearHover}
           onSelectDa={onSelectDa}
           flyTarget={flyTarget}
           initialCamera={initialCamera}
@@ -528,8 +780,12 @@ export function MapViewport({
           externalCamera={syncedCamera}
           onCameraMove={handleCameraMove}
           showNavControls={false}
+          searchHighlight={searchHighlight}
         />
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md px-2.5 py-1.5 shadow-sm max-w-[calc(100%-24px)]">
+        <div
+          onPointerEnter={clearHover}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md px-2.5 py-1.5 shadow-sm max-w-[calc(100%-24px)]"
+        >
           <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap pr-1 hidden xl:inline">
             {t.splitLeftTitle}
           </span>
@@ -585,14 +841,19 @@ export function MapViewport({
           selectedDauid={selectedDauid}
           hoveredDauid={hoveredDauid}
           onHoverDa={handleHover}
+          onClearHover={clearHover}
           onSelectDa={onSelectDa}
           flyTarget={flyTarget}
           initialCamera={initialCamera}
           externalCamera={syncedCamera}
           onCameraMove={handleCameraMove}
           showNavControls
+          searchHighlight={searchHighlight}
         />
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md px-2.5 py-1.5 shadow-sm max-w-[calc(100%-24px)]">
+        <div
+          onPointerEnter={clearHover}
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/92 dark:bg-[#111827]/92 backdrop-blur-md px-2.5 py-1.5 shadow-sm max-w-[calc(100%-24px)]"
+        >
           <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap pr-1 hidden xl:inline">
             {t.splitRightTitle}
           </span>
